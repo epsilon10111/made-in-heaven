@@ -1,111 +1,100 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 400" width="1120" height="400" shape-rendering="crispEdges" role="img" aria-label="Agent-First Modular Installation Pipeline">
-  <defs>
-    <pattern id="ag-grid-dark" width="16" height="16" patternUnits="userSpaceOnUse">
-      <rect x="0" y="0" width="2" height="2" fill="#241247"/>
-    </pattern>
-  </defs>
-
-  <!-- Outer window -->
-  <rect x="0" y="0" width="1120" height="400" fill="#090612"/>
-  <rect x="14" y="14" width="1096" height="378" fill="#2E1065"/>
-  <rect x="8" y="8" width="1096" height="378" fill="#100A20" stroke="#A855F7" stroke-width="2"/>
-  <rect x="10" y="42" width="1092" height="342" fill="url(#ag-grid-dark)"/>
-
-  <!-- Header Bar -->
-  <rect x="8" y="8" width="1096" height="34" fill="#1B1035" stroke="#A855F7" stroke-width="2"/>
-  <rect x="24" y="21" width="8" height="8" fill="#E879F9"/>
-  <text x="42" y="29" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="700" fill="#E9D5FF" letter-spacing="1">TRACE://AGENT-ONE-CLICK-SETUP.FLOW</text>
-  <text x="1084" y="29" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="700" fill="#E879F9">LINUX :: MACOS :: WINDOWS</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 304" width="1040" height="304" role="img" aria-label="Agent-First Modular Installation Pipeline">
+  <!-- Seamless transparent canvas that blends directly into GitHub -->
 
   <!-- PANEL 01: REPO PROTOCOL -->
-  <g transform="translate(30, 66)">
-    <rect x="5" y="5" width="270" height="296" fill="#2E1065"/>
-    <rect x="0" y="0" width="270" height="296" fill="#140C29" stroke="#A855F7" stroke-width="2"/>
-    <rect x="0" y="0" width="270" height="34" fill="#241247" stroke="#A855F7" stroke-width="2"/>
-    <text x="14" y="22" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#E9D5FF">[01] REPO://PROTOCOL</text>
+  <g transform="translate(8, 10)">
+    <rect x="0" y="0" width="280" height="284" rx="10" fill="#151823" stroke="#2B2642" stroke-width="1.2"/>
+    <rect x="16" y="18" width="6" height="6" rx="1.8" fill="#9F85F7"/>
+    <text x="30" y="25" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600" fill="#C4B5FD" letter-spacing="0.8">01 · REPO PROTOCOL</text>
 
-    <g transform="translate(14, 50)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
-      <rect x="0" y="0" width="242" height="54" fill="#1B1035" stroke="#6B21A8" stroke-width="1.5"/>
-      <text x="12" y="22" font-size="12.5" font-weight="700" fill="#FAF5FF">AGENTS.md</text>
-      <text x="12" y="40" font-size="11" fill="#C4B5FD">5-phase safe setup rules</text>
+    <g transform="translate(14, 44)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+      <rect x="0" y="0" width="252" height="54" rx="7" fill="#1D2030" stroke="#2E2A47" stroke-width="1"/>
+      <text x="14" y="23" font-size="12" font-weight="600" fill="#E6E4F0">AGENTS.md</text>
+      <text x="14" y="40" font-size="11" fill="#9593A8">5-phase safe setup rules</text>
 
-      <rect x="0" y="68" width="242" height="54" fill="#1B1035" stroke="#6B21A8" stroke-width="1.5"/>
-      <text x="12" y="90" font-size="12.5" font-weight="700" fill="#FAF5FF">manifest.json</text>
-      <text x="12" y="108" font-size="11" fill="#C4B5FD">6-module typed registry</text>
+      <rect x="0" y="66" width="252" height="54" rx="7" fill="#1D2030" stroke="#2E2A47" stroke-width="1"/>
+      <text x="14" y="89" font-size="12" font-weight="600" fill="#E6E4F0">manifest.json</text>
+      <text x="14" y="106" font-size="11" fill="#9593A8">6-module typed registry</text>
 
-      <rect x="0" y="136" width="242" height="94" fill="#2E1065" stroke="#E879F9" stroke-width="1.5"/>
-      <text x="12" y="158" font-size="12.5" font-weight="700" fill="#FAF5FF">modules/</text>
-      <text x="12" y="178" font-size="11" fill="#C4B5FD">&gt; skills/   (Bundled MIT)</text>
-      <text x="12" y="196" font-size="11" fill="#C4B5FD">&gt; upstream/ (Declarative)</text>
-      <text x="12" y="214" font-size="11" fill="#C4B5FD">&gt; network/  (Opt-in guard)</text>
+      <rect x="0" y="132" width="252" height="92" rx="7" fill="#241E3D" stroke="#7C64CC" stroke-width="1"/>
+      <text x="14" y="154" font-size="12" font-weight="600" fill="#E6E4F0">modules/</text>
+      <text x="14" y="174" font-size="10.8" fill="#9593A8">· skills/   (Bundled MIT)</text>
+      <text x="14" y="192" font-size="10.8" fill="#9593A8">· upstream/ (Declarative)</text>
+      <text x="14" y="210" font-size="10.8" fill="#9593A8">· network/  (Opt-in guard)</text>
     </g>
   </g>
 
   <!-- PANEL 02: AGENT ENGINE -->
-  <g transform="translate(362, 66)">
-    <rect x="6" y="6" width="336" height="296" fill="#2E1065"/>
-    <rect x="0" y="0" width="336" height="296" fill="#140C29" stroke="#E879F9" stroke-width="2.5"/>
-    <rect x="0" y="0" width="336" height="34" fill="#581C87" stroke="#E879F9" stroke-width="2"/>
-    <text x="14" y="22" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#FAF5FF">[02] AGENT://EXEC_LOOP</text>
+  <g transform="translate(350, 10)">
+    <rect x="0" y="0" width="322" height="284" rx="10" fill="#19172B" stroke="#6D55B8" stroke-width="1.4"/>
+    <rect x="16" y="18" width="6" height="6" rx="1.8" fill="#9F85F7"/>
+    <rect x="25" y="18" width="6" height="6" rx="1.8" fill="#9F85F7" fill-opacity="0.45"/>
+    <text x="40" y="25" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600" fill="#DDD6FE" letter-spacing="0.8">02 · ANTIGRAVITY AGENT</text>
 
-    <g transform="translate(16, 48)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">
-      <rect x="0" y="0" width="304" height="38" fill="#1B1035" stroke="#6B21A8" stroke-width="1.5"/>
-      <text x="12" y="24" font-weight="700" fill="#E879F9">01</text>
-      <text x="38" y="24" fill="#FAF5FF">PROBE OS, runtimes &amp; plugins</text>
+    <g transform="translate(14, 44)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">
+      <rect x="0" y="0" width="294" height="36" rx="6" fill="#1D2030" stroke="#2E2A47" stroke-width="1"/>
+      <text x="12" y="22.5" font-weight="700" fill="#A78BFA">01</text>
+      <text x="36" y="22.5" fill="#E6E4F0">Probe OS, runtimes &amp; plugins</text>
 
-      <rect x="0" y="48" width="304" height="38" fill="#1B1035" stroke="#6B21A8" stroke-width="1.5"/>
-      <text x="12" y="72" font-weight="700" fill="#E879F9">02</text>
-      <text x="38" y="72" fill="#FAF5FF">SELECT interactive module menu</text>
+      <rect x="0" y="46" width="294" height="36" rx="6" fill="#1D2030" stroke="#2E2A47" stroke-width="1"/>
+      <text x="12" y="68.5" font-weight="700" fill="#A78BFA">02</text>
+      <text x="36" y="68.5" fill="#E6E4F0">Show interactive module menu</text>
 
-      <rect x="0" y="96" width="304" height="38" fill="#2E1065" stroke="#E879F9" stroke-width="2"/>
-      <text x="12" y="120" font-weight="700" fill="#E879F9">03</text>
-      <text x="38" y="120" font-weight="700" fill="#FAF5FF">INSTALL isolated, 0 overwrite</text>
+      <rect x="0" y="92" width="294" height="36" rx="6" fill="#241E3D" stroke="#7C64CC" stroke-width="1.2"/>
+      <text x="12" y="114.5" font-weight="700" fill="#DDD6FE">03</text>
+      <text x="36" y="114.5" font-weight="600" fill="#E6E4F0">Install isolated, 0 overwrite</text>
 
-      <rect x="0" y="144" width="304" height="38" fill="#1B1035" stroke="#6B21A8" stroke-width="1.5"/>
-      <text x="12" y="168" font-weight="700" fill="#E879F9">04</text>
-      <text x="38" y="168" fill="#FAF5FF">VERIFY JSON, strict CLI, tests</text>
+      <rect x="0" y="138" width="294" height="36" rx="6" fill="#1D2030" stroke="#2E2A47" stroke-width="1"/>
+      <text x="12" y="160.5" font-weight="700" fill="#A78BFA">04</text>
+      <text x="36" y="160.5" fill="#E6E4F0">Verify JSON, strict CLI, tests</text>
 
-      <rect x="0" y="192" width="304" height="38" fill="#1B1035" stroke="#6B21A8" stroke-width="1.5"/>
-      <text x="12" y="216" font-weight="700" fill="#E879F9">05</text>
-      <text x="38" y="216" fill="#FAF5FF">HANDOFF paths &amp; rollback cmd</text>
+      <rect x="0" y="184" width="294" height="36" rx="6" fill="#1D2030" stroke="#2E2A47" stroke-width="1"/>
+      <text x="12" y="206.5" font-weight="700" fill="#A78BFA">05</text>
+      <text x="36" y="206.5" fill="#E6E4F0">Report paths &amp; rollback cmd</text>
     </g>
   </g>
 
   <!-- PANEL 03: ISOLATED PLUGINS -->
-  <g transform="translate(760, 66)">
-    <rect x="5" y="5" width="324" height="296" fill="#2E1065"/>
-    <rect x="0" y="0" width="324" height="296" fill="#140C29" stroke="#A855F7" stroke-width="2"/>
-    <rect x="0" y="0" width="324" height="34" fill="#241247" stroke="#A855F7" stroke-width="2"/>
-    <text x="14" y="22" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#E9D5FF">[03] HOST://PLUGINS_DIR</text>
+  <g transform="translate(734, 10)">
+    <rect x="0" y="0" width="298" height="284" rx="10" fill="#151823" stroke="#2B2642" stroke-width="1.2"/>
+    <rect x="16" y="18" width="6" height="6" rx="1.8" fill="#9F85F7"/>
+    <text x="30" y="25" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600" fill="#C4B5FD" letter-spacing="0.8">03 · ISOLATED PLUGINS</text>
 
-    <g transform="translate(14, 48)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
-      <rect x="0" y="0" width="296" height="52" fill="#1B1035" stroke="#6B21A8" stroke-width="1.5"/>
-      <text x="12" y="21" font-size="11.5" font-weight="700" fill="#FAF5FF">~/.gemini/config/plugins/agy-fast</text>
-      <text x="12" y="39" font-size="10.5" fill="#C4B5FD">5 Eager MCP tools + SessionStart</text>
+    <g transform="translate(14, 44)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+      <rect x="0" y="0" width="270" height="50" rx="7" fill="#1D2030" stroke="#2E2A47" stroke-width="1"/>
+      <text x="12" y="20" font-size="11" font-weight="600" fill="#E6E4F0">~/.gemini/config/plugins/agy-fast</text>
+      <text x="12" y="37" font-size="10.2" fill="#9593A8">5 Eager MCP tools + SessionStart</text>
 
-      <rect x="0" y="64" width="296" height="68" fill="#2E1065" stroke="#E879F9" stroke-width="1.5"/>
-      <text x="12" y="84" font-size="11.5" font-weight="700" fill="#FAF5FF">.../plugins/made-in-heaven-skills</text>
-      <text x="12" y="103" font-size="10.5" fill="#C4B5FD">&gt; literature-review (Stdlib Py)</text>
-      <text x="12" y="120" font-size="10.5" fill="#C4B5FD">&gt; apple-design (MIT + Upstream)</text>
+      <rect x="0" y="62" width="270" height="66" rx="7" fill="#241E3D" stroke="#7C64CC" stroke-width="1"/>
+      <text x="12" y="82" font-size="11" font-weight="600" fill="#E6E4F0">.../made-in-heaven-skills</text>
+      <text x="12" y="100" font-size="10.2" fill="#9593A8">· literature-review (Stdlib Py)</text>
+      <text x="12" y="116" font-size="10.2" fill="#9593A8">· apple-design (MIT + Upstream)</text>
 
-      <rect x="0" y="144" width="296" height="36" fill="#1B1035" stroke="#6B21A8" stroke-width="1.5"/>
-      <text x="12" y="167" font-size="11.5" font-weight="700" fill="#FAF5FF">.../plugins/visual-explainer</text>
+      <rect x="0" y="140" width="270" height="36" rx="7" fill="#1D2030" stroke="#2E2A47" stroke-width="1"/>
+      <text x="12" y="162" font-size="11" font-weight="600" fill="#E6E4F0">.../plugins/visual-explainer</text>
 
-      <rect x="0" y="192" width="296" height="38" fill="#261233" stroke="#C026D3" stroke-width="1.5" stroke-dasharray="4 3"/>
-      <text x="12" y="215" font-size="11" font-weight="700" fill="#E879F9">OPT: context-viewer :: net-guardian</text>
+      <rect x="0" y="188" width="270" height="36" rx="7" fill="#1E1A2E" stroke="#5B4A8A" stroke-width="1" stroke-dasharray="4 3"/>
+      <text x="12" y="210" font-size="10.5" font-weight="600" fill="#C4B5FD">OPT · context-viewer / net-guardian</text>
     </g>
   </g>
 
-  <!-- Crisp Pixel Signal Buses -->
-  <rect x="300" y="212" width="52" height="4" fill="#C084FC"/>
-  <rect x="348" y="206" width="4" height="16" fill="#C084FC"/>
-  <rect x="352" y="209" width="4" height="10" fill="#C084FC"/>
-  <rect x="356" y="212" width="4" height="4" fill="#C084FC"/>
-  <text x="330" y="202" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" fill="#C084FC">READ</text>
-
-  <rect x="698" y="212" width="52" height="4" fill="#E879F9"/>
-  <rect x="746" y="206" width="4" height="16" fill="#E879F9"/>
-  <rect x="750" y="209" width="4" height="10" fill="#E879F9"/>
-  <rect x="754" y="212" width="4" height="4" fill="#E879F9"/>
-  <text x="728" y="202" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" fill="#E879F9">SYNC</text>
+  <!-- Soft Rounded-Pixel Connectors -->
+  <rect x="294" y="150" width="5" height="4" rx="1.5" fill="#8B75E6" fill-opacity="0.72"/>
+  <rect x="303" y="150" width="5" height="4" rx="1.5" fill="#8B75E6" fill-opacity="0.72"/>
+  <rect x="312" y="150" width="5" height="4" rx="1.5" fill="#8B75E6" fill-opacity="0.72"/>
+  <rect x="321" y="150" width="5" height="4" rx="1.5" fill="#8B75E6" fill-opacity="0.72"/>
+  <rect x="330" y="150" width="5" height="4" rx="1.5" fill="#8B75E6" fill-opacity="0.72"/>
+  <rect x="334" y="146" width="4" height="4" rx="1.2" fill="#8B75E6"/>
+  <rect x="338" y="150" width="4" height="4" rx="1.2" fill="#8B75E6"/>
+  <rect x="334" y="154" width="4" height="4" rx="1.2" fill="#8B75E6"/>
+  <text x="319.0" y="140" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="600" fill="#A78BFA" letter-spacing="0.8">READ</text>
+  <rect x="678" y="150" width="5" height="4" rx="1.5" fill="#8B75E6" fill-opacity="0.72"/>
+  <rect x="687" y="150" width="5" height="4" rx="1.5" fill="#8B75E6" fill-opacity="0.72"/>
+  <rect x="696" y="150" width="5" height="4" rx="1.5" fill="#8B75E6" fill-opacity="0.72"/>
+  <rect x="705" y="150" width="5" height="4" rx="1.5" fill="#8B75E6" fill-opacity="0.72"/>
+  <rect x="714" y="150" width="5" height="4" rx="1.5" fill="#8B75E6" fill-opacity="0.72"/>
+  <rect x="718" y="146" width="4" height="4" rx="1.2" fill="#8B75E6"/>
+  <rect x="722" y="150" width="4" height="4" rx="1.2" fill="#8B75E6"/>
+  <rect x="718" y="154" width="4" height="4" rx="1.2" fill="#8B75E6"/>
+  <text x="703.0" y="140" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="600" fill="#A78BFA" letter-spacing="0.8">SYNC</text>
 </svg>

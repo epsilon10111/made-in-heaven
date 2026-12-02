@@ -8,13 +8,13 @@
 
 <br />
 
-[![Agent-First](https://img.shields.io/badge/AGENT--FIRST-ONE--PROMPT%20SETUP-A855F7?style=flat-square&labelColor=090612)](#01--one-prompt-agent-setup)
-[![Modules](https://img.shields.io/badge/MODULES-06%20CURATED-C026D3?style=flat-square&labelColor=090612)](#03--module-matrix)
-[![Install](https://img.shields.io/badge/INSTALL-ZERO%20OVERWRITE-9333EA?style=flat-square&labelColor=090612)](#04--guardrails--privacy)
-[![Platforms](https://img.shields.io/badge/OS-LINUX%20%7C%20MACOS%20%7C%20WINDOWS-7E22CE?style=flat-square&labelColor=090612)](INSTALL.md)
-[![License: MIT](https://img.shields.io/badge/LICENSE-MIT-6D28D9?style=flat-square&labelColor=090612)](LICENSE)
+[![Agent-First](https://img.shields.io/badge/agent--first-one--prompt%20setup-8B75E6?style=flat-square&labelColor=161B22)](#01--one-prompt-agent-setup)
+[![Modules](https://img.shields.io/badge/modules-6%20curated-7C68D4?style=flat-square&labelColor=161B22)](#03--module-matrix)
+[![Install](https://img.shields.io/badge/install-zero%20overwrite-6E5CC2?style=flat-square&labelColor=161B22)](#04--guardrails--privacy)
+[![Platforms](https://img.shields.io/badge/os-linux%20%7C%20macos%20%7C%20windows-6353B0?style=flat-square&labelColor=161B22)](INSTALL.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-5A4B9E?style=flat-square&labelColor=161B22)](LICENSE)
 
-**`[ ENGLISH ]`** · [`[ 简体中文 ]`](README.zh-CN.md) · [`[ 01 SETUP ]`](#01--one-prompt-agent-setup) · [`[ 02 PIPELINE ]`](#02--execution-pipeline) · [`[ 03 MODULES ]`](#03--module-matrix) · [`[ 04 SAFETY ]`](#04--guardrails--privacy) · [`[ AGENTS.md ]`](AGENTS.md)
+**English** · [简体中文](README.zh-CN.md) · [Quick Start](#01--one-prompt-agent-setup) · [Pipeline](#02--execution-pipeline) · [Modules](#03--module-matrix) · [Safety](#04--guardrails--privacy) · [AGENTS.md](AGENTS.md)
 
 </div>
 
