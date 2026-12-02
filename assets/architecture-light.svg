@@ -14,7 +14,7 @@
 
       <rect x="0" y="66" width="252" height="54" rx="7" fill="#FFFFFF" stroke="#EAE4FA" stroke-width="1"/>
       <text x="14" y="89" font-size="12" font-weight="600" fill="#261E3D">manifest.json</text>
-      <text x="14" y="106" font-size="11" fill="#68627A">6-module typed registry</text>
+      <text x="14" y="106" font-size="11" fill="#68627A">typed module registry</text>
 
       <rect x="0" y="132" width="252" height="92" rx="7" fill="#F3EEFF" stroke="#B79FF8" stroke-width="1"/>
       <text x="14" y="154" font-size="12" font-weight="600" fill="#261E3D">modules/</text>

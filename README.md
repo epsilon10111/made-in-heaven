@@ -9,7 +9,7 @@
 <br />
 
 [![Agent-First](https://img.shields.io/badge/agent--first-one--prompt%20setup-8B75E6?style=flat-square&labelColor=161B22)](#01--one-prompt-agent-setup)
-[![Modules](https://img.shields.io/badge/modules-6%20curated-7C68D4?style=flat-square&labelColor=161B22)](#03--module-matrix)
+[![Modules](https://img.shields.io/badge/modules-curated-7C68D4?style=flat-square&labelColor=161B22)](#03--module-matrix)
 [![Install](https://img.shields.io/badge/install-zero%20overwrite-6E5CC2?style=flat-square&labelColor=161B22)](#04--guardrails--privacy)
 [![Platforms](https://img.shields.io/badge/os-linux%20%7C%20macos%20%7C%20windows-6353B0?style=flat-square&labelColor=161B22)](INSTALL.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-5A4B9E?style=flat-square&labelColor=161B22)](LICENSE)
@@ -130,7 +130,7 @@ made-in-heaven/
 ├── README.zh-CN.md                    # Simplified Chinese homepage
 ├── AGENTS.md                          # 5-phase Agent installation & verification protocol
 ├── INSTALL.md                         # Manual cross-platform setup reference
-├── manifest.json                      # Machine-readable 6-module registry
+├── manifest.json                      # Machine-readable module registry
 ├── THIRD_PARTY_NOTICES.md             # Upstream licenses & attributions
 ├── assets/                            # Cyber-purple pixel SVG banners & flow diagrams (dark/light)
 ├── modules/
@@ -169,6 +169,10 @@ made-in-heaven/
 </details>
 
 ---
+
+## CONTRIBUTING
+
+PRs for new curated skills, upstream module cards, and Antigravity workflow improvements are welcome! Add your module entry to [`manifest.json`](manifest.json) (preserving original licenses & upstream links), enable the pre-commit scanner (`git config core.hooksPath .githooks`), and make sure `python3 tools/check-no-secrets.py` reports `clean` before opening a PR.
 
 ## LICENSE & ATTRIBUTIONS
 

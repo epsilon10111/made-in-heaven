@@ -9,7 +9,7 @@
 <br />
 
 [![Agent-First](https://img.shields.io/badge/agent--first-一句话自动配置-8B75E6?style=flat-square&labelColor=161B22)](#01--面向-agent-一键配置)
-[![Modules](https://img.shields.io/badge/modules-6%20个精选模块-7C68D4?style=flat-square&labelColor=161B22)](#03--模块矩阵)
+[![Modules](https://img.shields.io/badge/modules-精选模块-7C68D4?style=flat-square&labelColor=161B22)](#03--模块矩阵)
 [![Install](https://img.shields.io/badge/install-安全增量零覆盖-6E5CC2?style=flat-square&labelColor=161B22)](#04--安全与隐私边界)
 [![Platforms](https://img.shields.io/badge/os-linux%20%7C%20macos%20%7C%20windows-6353B0?style=flat-square&labelColor=161B22)](INSTALL.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-5A4B9E?style=flat-square&labelColor=161B22)](LICENSE)
@@ -131,7 +131,7 @@ made-in-heaven/
 ├── README.zh-CN.md                    # 简体中文主页面（当前页）
 ├── AGENTS.md                          # 面向 Agent 的 5 阶段安全安装与校验协议
 ├── INSTALL.md                         # 跨平台手动安装参考手册
-├── manifest.json                      # 机器可读的 6 模块注册清单
+├── manifest.json                      # 机器可读的模块注册清单
 ├── THIRD_PARTY_NOTICES.md             # 第三方开源协议与致谢声明
 ├── assets/                            # 赛博紫像素风 SVG Banner 与架构图（深浅色自适应）
 ├── modules/
@@ -170,6 +170,10 @@ made-in-heaven/
 </details>
 
 ---
+
+## 参与贡献
+
+欢迎提交 PR 一起共建！新增自研 Skill、上游模块卡片或体验优化时，请同步更新 [`manifest.json`](manifest.json)（保留原开源协议与出处），启用防泄漏钩子（`git config core.hooksPath .githooks`），并确认提交前 `python3 tools/check-no-secrets.py` 输出 `clean`。
 
 ## 开源协议与致谢
 
