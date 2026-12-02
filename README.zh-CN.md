@@ -3,38 +3,38 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.svg" />
   <source media="(prefers-color-scheme: light)" srcset="assets/banner-light.svg" />
-  <img src="assets/banner-light.svg" alt="made-in-heaven — 面向 Google Antigravity 的 Agent-First 环境与 Skill 套件" width="100%" />
+  <img src="assets/banner-dark.svg" alt="MADE IN HEAVEN — 赛博像素风 Google Antigravity Agent-First 套件" width="100%" />
 </picture>
 
 <br />
 
-[![Agent-First](https://img.shields.io/badge/Agent--First-一句话自动配置-0284C7?style=flat-square&labelColor=0F172A)](#面向-agent-一键快速配置)
-[![Modules](https://img.shields.io/badge/Modules-6%20个精选模块-10B981?style=flat-square&labelColor=0F172A)](#模块一览)
-[![Platforms](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-64748B?style=flat-square&labelColor=0F172A)](INSTALL.md)
-[![Non-Destructive](https://img.shields.io/badge/Install-安全增量不覆盖-22C55E?style=flat-square&labelColor=0F172A)](#安全与非侵入设计)
-[![License: MIT](https://img.shields.io/badge/License-MIT-38BDF8?style=flat-square&labelColor=0F172A)](LICENSE)
+[![Agent-First](https://img.shields.io/badge/AGENT--FIRST-一句话自动配置-A855F7?style=flat-square&labelColor=090612)](#01--面向-agent-一键配置)
+[![Modules](https://img.shields.io/badge/MODULES-06%20个精选模块-C026D3?style=flat-square&labelColor=090612)](#03--模块矩阵)
+[![Install](https://img.shields.io/badge/INSTALL-安全增量零覆盖-9333EA?style=flat-square&labelColor=090612)](#04--安全与隐私边界)
+[![Platforms](https://img.shields.io/badge/OS-LINUX%20%7C%20MACOS%20%7C%20WINDOWS-7E22CE?style=flat-square&labelColor=090612)](INSTALL.md)
+[![License: MIT](https://img.shields.io/badge/LICENSE-MIT-6D28D9?style=flat-square&labelColor=090612)](LICENSE)
 
-[English](README.md) · **简体中文** · [一键配置](#面向-agent-一键快速配置) · [模块一览](#模块一览) · [工作原理](#工作原理) · [Agent 协议](AGENTS.md) · [体验设置指南](docs/app-settings-guide.md)
+[`[ ENGLISH ]`](README.md) · **`[ 简体中文 ]`** · [`[ 01 一键配置 ]`](#01--面向-agent-一键配置) · [`[ 02 运行架构 ]`](#02--运行架构) · [`[ 03 模块矩阵 ]`](#03--模块矩阵) · [`[ 04 安全边界 ]`](#04--安全与隐私边界) · [`[ AGENTS.md ]`](AGENTS.md)
 
 </div>
 
 ---
 
-**`made-in-heaven`** 是一个专为 **Google Antigravity**（Desktop 2.0、CLI `agy` 与 IDE）打造的 **Agent-First 模块化环境优化、Skill 与插件套件**。
+**`made-in-heaven`** 是专为 **Google Antigravity**（`Desktop 2.0` · `agy CLI` · `IDE`）打造的 **Agent-First 模块化环境优化、Skill 与插件套件**。
 
-它不依赖脆弱的一次性脚本，也不强行覆盖你的个人配置，而是通过机器可读的 [`manifest.json`](manifest.json) 与严格的 5 阶段 [`AGENTS.md`](AGENTS.md) 协议，让**任何人的 Antigravity Agent 都能自动探测环境、列出可勾选菜单、安全增量安装并逐项自检**。
+拒绝脆弱脚本，拒绝暴力覆盖。直接把下面的一句话发给你的 Antigravity Agent——它会自动读取 [`AGENTS.md`](AGENTS.md) + [`manifest.json`](manifest.json)，先无损探测本机环境，再给出可勾选菜单，按需增量安装进独立插件命名空间并逐项自检。
 
-| 一句话交给 Agent | 混合模式 · 版权干净 | 独立命名空间插件 | 全平台自动适配 |
+| `01 // 接入方式` | `02 // 开源合规` | `03 // 插件隔离` | `04 // 跨平台` |
 | :---: | :---: | :---: | :---: |
-| **复制 → 发送 → 勾选**<br><sub>自动探测、安装与验收</sub> | **内置精选 + 上游拉取**<br><sub>完整保留原开源证书与出处</sub> | **零覆盖风险**<br><sub>Antigravity 面板随时一键开关</sub> | **Linux · macOS · Windows**<br><sub>自动定位 `~/.gemini/config`</sub> |
+| **一句话交给 Agent**<br><sub>探测 → 勾选 → 安装 → 验收</sub> | **内置 + 上游拉取**<br><sub>完整保留原 MIT 证书与出处</sub> | **零覆盖风险**<br><sub>Antigravity 面板随时单独开关</sub> | **Linux · macOS · Win**<br><sub>自动解析 `~/.gemini/config`</sub> |
 
 ---
 
-## 面向 Agent 一键快速配置
+## 01 // 面向 Agent 一键配置
 
-无需手动克隆或逐个拷贝文件，直接复制下面**任意一段指令**发送给你的 **Antigravity Agent** 即可：
+复制下面**任意一段指令**直接发送给你的 **Antigravity Agent**：
 
-### 方式一：交互式勾选安装（推荐）
+### `[MODE A]` 交互式勾选安装（推荐）
 
 ```text
 请阅读 https://github.com/epsilon10111/made-in-heaven/blob/main/AGENTS.md 和 manifest.json。
@@ -42,14 +42,14 @@
 然后给我列出可安装模块菜单让我勾选，确认后再安全增量安装（不要覆盖我原有配置），并对已安装项逐一验证。
 ```
 
-### 方式二：指定模块直接安装
+### `[MODE B]` 指定模块快速安装
 
 ```text
 请按照 https://github.com/epsilon10111/made-in-heaven 的 AGENTS.md 和 manifest.json，
 帮我在 Antigravity 环境中安装 `agy-fast`、`literature-review` 和 `apple-design`，安装完成后执行自检验证。
 ```
 
-### 方式三：修复挂代理时的频繁断流（`Agent execution terminated due to error`）
+### `[MODE C]` 修复挂代理时的频繁断流（`Agent execution terminated due to error`）
 
 ```text
 请阅读 https://github.com/epsilon10111/made-in-heaven/blob/main/docs/network-debugging-playbook.md 和 AGENTS.md。
@@ -59,71 +59,71 @@
 ```
 
 > [!TIP]
-> **如果你已经在本地克隆了仓库**：直接用 Antigravity 打开本项目目录并说：
+> **已经在本地克隆了仓库？** 直接用 Antigravity 打开本项目目录并说：
 > 「阅读当前仓库的 `AGENTS.md` 和 `manifest.json`，带我交互式配置我的 Antigravity 环境。」
 
 ---
 
-## 工作原理
+## 02 // 运行架构
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/architecture-dark.svg" />
     <source media="(prefers-color-scheme: light)" srcset="assets/architecture-light.svg" />
-    <img src="assets/architecture-light.svg" alt="Agent 一键模块化配置架构图" width="100%" />
+    <img src="assets/architecture-dark.svg" alt="Agent 一键模块化配置架构图" width="100%" />
   </picture>
 </p>
 
-1. **环境无损探测（Preflight Probe）**：自动识别 OS、Node.js / Python / Git / `agy` 版本以及 `~/.gemini/config/plugins/` 下已安装的插件。
-2. **交互式勾选（Interactive Selection）**：清晰展示各模块的状态、依赖与侵入度，让你按需挑选。
-3. **安全增量装配（Incremental Install）**：内置 Skill 统一放入独立的 `made-in-heaven-skills/` 插件命名空间；第三方上游工具按官方渠道拉取最新版本。
-4. **自动验收与回滚交付（Verification & Rollback）**：校验 JSON 合法性、运行内置自检测试，并输出激活提示与一键卸载方案。
+1. **`PROBE`** — 只读探测 OS、Node / Python / Git / `agy` 版本以及 `~/.gemini/config/plugins/` 现状。
+2. **`SELECT`** — 列出已安装与可安装模块、依赖状态和侵入度，等待用户明确勾选。
+3. **`INSTALL`** — 内置 Skill 装入独立 `made-in-heaven-skills/` 命名空间；上游工具从官方仓库拉取最新版。
+4. **`VERIFY`** — 校验 JSON、运行 `agy plugin validate --strict` 与内置自检，并输出激活与回滚命令。
 
 ---
 
-## 模块一览
+## 03 // 模块矩阵
 
-### 提速与配额优化
+### `[PERF]` 提速与配额优化
 
-| 模块 | 来源与协议 | 核心能力 | 前置依赖 | 侵入度 / 生效方式 |
+| 模块 | 来源与协议 | 核心能力 | 前置依赖 | 侵入度 / 生效 |
 | :--- | :---: | :--- | :---: | :---: |
-| **[`agy-fast`](modules/upstream/agy-fast.md)** | `上游拉取` · [INK-Q/agy-fast](https://github.com/INK-Q/agy-fast) (MIT) | **5 个本地批处理 Eager MCP 工具**（`batch_search`、`apply_edits`、`read_slices`、`quick_outline`、`run_checks`）+ `<50ms` `SessionStart` 工作区快照 Hook，显著降低交互延迟与配额消耗 | Node.js ≥ 20 | 零客户端侵入 · 新开会话生效 |
+| **[`agy-fast`](modules/upstream/agy-fast.md)** | `上游拉取`<br>[INK-Q/agy-fast](https://github.com/INK-Q/agy-fast) · MIT | **5 个本地批处理 Eager MCP 工具**（`batch_search`、`apply_edits`、`read_slices`、`quick_outline`、`run_checks`）+ `<50ms` `SessionStart` 工作区快照 Hook | Node ≥ 20 | 零侵入 · 新开会话 |
 
-### 精选专业工作流 Skills
+### `[SKILLS]` 精选专业工作流
 
-| 模块 | 来源与协议 | 核心能力 | 前置依赖 | 侵入度 / 生效方式 |
+| 模块 | 来源与协议 | 核心能力 | 前置依赖 | 侵入度 / 生效 |
 | :--- | :---: | :--- | :---: | :---: |
-| **[`literature-review`](modules/skills/literature-review/SKILL.md)** | `内置收录` (MIT) | 忠实于原文的**离线 HTML 文献汇报生成器**（纯 Python 标准库）：绿色正文引用、逐处证据侧栏、可放大原图、底稿逐行高亮对照 | Python ≥ 3.10 | 零客户端侵入 · 新开会话生效 |
-| **[`apple-design`](modules/skills/apple-design/SKILL.md)** | `内置收录` · [emilkowalski/skills](https://github.com/emilkowalski/skills/blob/main/skills/apple-design/SKILL.md) (MIT) | Apple WWDC **流体交互与物理动效设计规范**（可中断弹簧参数、阻尼/响应值、速度交接、动量投射、无障碍降级与光学字距排版）。完整保留原始 [`LICENSE`](modules/skills/apple-design/LICENSE) 与上游出处 [`UPSTREAM.md`](modules/skills/apple-design/UPSTREAM.md) | 无 | 零客户端侵入 · 新开会话生效 |
-| **[`visual-explainer`](modules/upstream/visual-explainer.md)** | `上游拉取` · [nicobailon/visual-explainer](https://github.com/nicobailon/visual-explainer) (MIT) | 自包含 **HTML 视觉图解生成器**：系统架构图、Diff/Plan 评审页、对比矩阵、幻灯片与交互式动画解说 | Git · Node.js ≥ 20 | 零客户端侵入 · 新开会话生效 |
+| **[`literature-review`](modules/skills/literature-review/SKILL.md)** | `内置收录`<br>MIT | 忠实于原文的**离线 HTML 文献汇报生成器**（纯 Python 标准库）：绿色正文引用、逐处证据侧栏、原图放大与底稿逐行高亮对照 | Python ≥ 3.10 | 零侵入 · 新开会话 |
+| **[`apple-design`](modules/skills/apple-design/SKILL.md)** | `内置收录`<br>[emilkowalski/skills](https://github.com/emilkowalski/skills/blob/main/skills/apple-design/SKILL.md) · MIT | Apple WWDC **流体交互与物理动效设计规范**（可中断弹簧参数、速度交接、动量投射、无障碍降级与光学字距排版）。完整保留原 [`LICENSE`](modules/skills/apple-design/LICENSE) 与 [`UPSTREAM.md`](modules/skills/apple-design/UPSTREAM.md) | 无 | 零侵入 · 新开会话 |
+| **[`visual-explainer`](modules/upstream/visual-explainer.md)** | `上游拉取`<br>[nicobailon/visual-explainer](https://github.com/nicobailon/visual-explainer) · MIT | 自包含 **HTML 视觉图解生成器**：系统架构图、Diff/Plan 评审页、对比矩阵、幻灯片与交互式动画解说 | Git · Node ≥ 20 | 零侵入 · 新开会话 |
 
-### 桌面端体验增强（按需可选）
+### `[DESKTOP]` 桌面端体验增强（按需可选）
 
-| 模块 | 来源与协议 | 核心能力 | 前置依赖 | 侵入度 / 生效方式 |
+| 模块 | 来源与协议 | 核心能力 | 前置依赖 | 侵入度 / 生效 |
 | :--- | :---: | :--- | :---: | :---: |
-| **[`antigravity-context-viewer`](modules/upstream/antigravity-context-viewer.md)** | `上游拉取` · [elviscjn-cjn/antigravity-context-viewer](https://github.com/elviscjn-cjn/antigravity-context-viewer) (MIT) | Antigravity 桌面端**上下文窗口实时监控**、模型额度圆环、生成速度追踪、历史热力图，以及可选简体中文界面汉化 | Git · Node.js ≥ 22.4 | 桌面端 ASAR 补丁（Win/Linux）或免改盘 CDP `watch`（macOS）· 需手动重启 |
+| **[`antigravity-context-viewer`](modules/upstream/antigravity-context-viewer.md)** | `上游拉取`<br>[elviscjn-cjn/antigravity-context-viewer](https://github.com/elviscjn-cjn/antigravity-context-viewer) · MIT | Antigravity 桌面端**上下文窗口监控**、模型额度圆环、生成速度追踪、活跃热力图与可选简体中文界面汉化 | Git · Node ≥ 22.4 | ASAR 补丁（Win/Linux）或免改盘 `watch`（macOS）· 手动重启 |
 
-### 网络稳定性（按需可选 · 仅在挂代理频繁断流时使用）
+### `[NET]` 网络稳定性（按需可选 · 仅代理断流时使用）
 
-| 模块 | 来源与协议 | 核心能力 | 前置依赖 | 侵入度 / 生效方式 |
+| 模块 | 来源与协议 | 核心能力 | 前置依赖 | 侵入度 / 生效 |
 | :--- | :---: | :--- | :---: | :---: |
-| **[`agy-net-guardian`](modules/network/agy-net-guardian/GUIDE.md)** | `内置收录` (MIT) | 解决挂代理时的 **`Agent execution terminated due to error`**。为 Antigravity 单独建一个覆盖订阅**全部节点**的代理组，并配一个守护进程：用**真实的认证 + 推理端点**探测节点、读取 `language_server.log` 反馈、实测哪些节点会切断空闲长连接、秒级故障切换。**与订阅无关**（不保存任何节点名或凭据），换机场也能自适应。面向 agent 的诊断流程见 [`docs/network-debugging-playbook.md`](docs/network-debugging-playbook.md) | Python ≥ 3.8 · mihomo 系代理客户端（Clash Verge Rev 全自动）· `deep-profile` 需 PyYAML | 修改客户端 merge 配置（自动备份）+ 用户级服务 · **需明确同意** · 目前仅 Linux 实测 |
+| **[`agy-net-guardian`](modules/network/agy-net-guardian/GUIDE.md)** | `内置收录`<br>MIT | 解决挂代理时的 **`Agent execution terminated due to error`**。为 Antigravity 建专用代理组覆盖全部订阅节点 + 守护进程：真实认证/推理端点探测、读取 `language_server.log`、实测空闲连接存活并秒级切换。**与订阅无关**（不存节点名或凭据）。排障流程见 [`docs/network-debugging-playbook.md`](docs/network-debugging-playbook.md) | Python ≥ 3.8 · mihomo 系客户端（Clash Verge Rev 全自动）· `deep-profile` 需 PyYAML | 修改 merge 配置（自动备份）+ 用户服务 · **需明确同意** · Linux 实测 |
 
 ---
 
-## 安全与非侵入设计
+## 04 // 安全与隐私边界
 
-- **不包含个人强偏好规则**：已剥离个人专属规则与本机私有路径，所有模块保持中立通用、即插即用。
-- **不覆盖用户原有插件**：内置 Skill 安装在独立的 `made-in-heaven-skills` 插件目录下，不会与你现有的插件或规则发生冲突。
-- **支持一键关闭与无损回滚**：任意模块均可在 Antigravity 的 **Customizations → Installed** 界面单独开关，或按 [`docs/troubleshooting.md`](docs/troubleshooting.md) 一键彻底清理。
-- **严格遵守运行边界**：绝不在对话中强杀 Antigravity 客户端进程，也绝不篡改受系统保护的 `config.json`。
-- **你的代理机密始终只属于你**：网络模块不会读取、打印、保存或上传订阅链接与节点凭据；[`tools/check-no-secrets.py`](tools/check-no-secrets.py) 会阻止它们（以及你的用户名和本机路径）进入任何一次提交——它会从**你自己的代理客户端配置**生成黑名单，再到仓库里逐字搜索。
-- **网络改动必须先同意**：agent 必须先给出只读方案；每个被改动的文件都会先备份，应用前先用 `mihomo -t` 校验，`--uninstall` 可完整还原。
+- **`零个人规则绑架`** — 已剥离个人语言偏好与本机私密路径，所有模块保持中立通用、即插即用。
+- **`独立命名空间隔离`** — 内置 Skill 安装在 `made-in-heaven-skills/` 下，绝不覆盖或污染你现有的插件与规则。
+- **`一键关闭与无损回滚`** — 任意插件可在 **Customizations → Installed** 单独开关，或按 [`docs/troubleshooting.md`](docs/troubleshooting.md) 一键彻底还原。
+- **`严守客户端边界`** — 绝不在对话中强杀 Antigravity 进程，绝不篡改受保护的 `config.json`。
+- **`代理机密永不外泄`** — [`tools/check-no-secrets.py`](tools/check-no-secrets.py) 从本机代理配置动态构建黑名单，在提交前自动拦截订阅链接、节点凭据与个人路径。
+- **`网络改动先审批后落盘`** — 必须先展示只读计划；所有改动文件先备份、应用前经 `mihomo -t` 校验，`--uninstall` 可完整复原。
 
 ---
 
 <details>
-<summary><strong>仓库目录结构</strong></summary>
+<summary><code>[+] 仓库目录结构</code></summary>
 
 ```text
 made-in-heaven/
@@ -131,9 +131,9 @@ made-in-heaven/
 ├── README.zh-CN.md                    # 简体中文主页面（当前页）
 ├── AGENTS.md                          # 面向 Agent 的 5 阶段安全安装与校验协议
 ├── INSTALL.md                         # 跨平台手动安装参考手册
-├── manifest.json                      # 机器可读的模块注册清单
+├── manifest.json                      # 机器可读的 6 模块注册清单
 ├── THIRD_PARTY_NOTICES.md             # 第三方开源协议与致谢声明
-├── assets/                            # 自适应深浅色模式的原创 SVG Banner 与架构图
+├── assets/                            # 赛博紫像素风 SVG Banner 与架构图（深浅色自适应）
 ├── modules/
 │   ├── skills/
 │   │   ├── literature-review/         # 离线 HTML 文献汇报生成器
@@ -160,7 +160,7 @@ made-in-heaven/
 </details>
 
 <details>
-<summary><strong>手动安装、推荐桌面端设置与排错指南</strong></summary>
+<summary><code>[+] 手动安装、推荐设置与排错文档</code></summary>
 
 - **跨平台手动安装指南（Linux / macOS / Windows）**：[`INSTALL.md`](INSTALL.md)
 - **Antigravity 桌面端与 CLI 推荐体验设置**：[`docs/app-settings-guide.md`](docs/app-settings-guide.md)
@@ -173,4 +173,4 @@ made-in-heaven/
 
 ## 开源协议与致谢
 
-本仓库基于 **[MIT License](LICENSE)** 开源。所引用的第三方上游项目与再分发 Skill 均完整保留其原始开源协议、版权声明与仓库出处，详见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
+本项目基于 **[MIT License](LICENSE)** 开源。所引用的第三方上游项目与再分发 Skill 均完整保留其原始开源协议、版权声明与仓库出处，详见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。

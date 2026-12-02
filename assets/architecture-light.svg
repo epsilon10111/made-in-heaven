@@ -1,103 +1,111 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 390" width="1120" height="390" role="img" aria-label="Agent-First Modular Installation Architecture">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 400" width="1120" height="400" shape-rendering="crispEdges" role="img" aria-label="Agent-First Modular Installation Pipeline">
   <defs>
-    <marker id="arrow-l" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 1 1 L 9 5 L 1 9 z" fill="#64748B"/>
-    </marker>
-    <marker id="arrow-blue-l" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 1 1 L 9 5 L 1 9 z" fill="#0284C7"/>
-    </marker>
-    <marker id="arrow-green-l" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 1 1 L 9 5 L 1 9 z" fill="#059669"/>
-    </marker>
+    <pattern id="ag-grid-light" width="16" height="16" patternUnits="userSpaceOnUse">
+      <rect x="0" y="0" width="2" height="2" fill="#E9D5FF"/>
+    </pattern>
   </defs>
 
-  <rect x="0.5" y="0.5" width="1119" height="389" rx="16" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <!-- Outer window -->
+  <rect x="0" y="0" width="1120" height="400" fill="#F5F0FF"/>
+  <rect x="14" y="14" width="1096" height="378" fill="#C084FC"/>
+  <rect x="8" y="8" width="1096" height="378" fill="#FCF9FF" stroke="#581C87" stroke-width="2"/>
+  <rect x="10" y="42" width="1092" height="342" fill="url(#ag-grid-light)"/>
 
-  <!-- Header -->
-  <text x="32" y="38" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="700" fill="#0F172A" letter-spacing="0.4">HOW AGENT ONE-CLICK SETUP WORKS</text>
-  <text x="1088" y="38" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" fill="#64748B">Linux · macOS · Windows</text>
-  <line x1="32" y1="52" x2="1088" y2="52" stroke="#E2E8F0"/>
+  <!-- Header Bar -->
+  <rect x="8" y="8" width="1096" height="34" fill="#4C1D95" stroke="#581C87" stroke-width="2"/>
+  <rect x="24" y="21" width="8" height="8" fill="#C026D3"/>
+  <text x="42" y="29" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="700" fill="#FAF5FF" letter-spacing="1">TRACE://AGENT-ONE-CLICK-SETUP.FLOW</text>
+  <text x="1084" y="29" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="700" fill="#C026D3">LINUX :: MACOS :: WINDOWS</text>
 
-  <!-- Column 1: Repository Contract -->
-  <g transform="translate(32, 74)">
-    <rect x="0" y="0" width="268" height="286" rx="14" fill="#FFFFFF" stroke="#CBD5E1"/>
-    <rect x="0" y="0" width="268" height="38" rx="14" fill="#EFF6FF"/>
-    <rect x="0" y="24" width="268" height="14" fill="#EFF6FF"/>
-    <text x="18" y="24" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#1D4ED8">1. REPO PROTOCOL</text>
+  <!-- PANEL 01: REPO PROTOCOL -->
+  <g transform="translate(30, 66)">
+    <rect x="5" y="5" width="270" height="296" fill="#D8B4FE"/>
+    <rect x="0" y="0" width="270" height="296" fill="#FFFFFF" stroke="#581C87" stroke-width="2"/>
+    <rect x="0" y="0" width="270" height="34" fill="#F3E8FF" stroke="#581C87" stroke-width="2"/>
+    <text x="14" y="22" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#4C1D95">[01] REPO://PROTOCOL</text>
 
-    <g transform="translate(16, 56)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">
-      <rect x="0" y="0" width="236" height="52" rx="9" fill="#F8FAFC" stroke="#CBD5E1"/>
-      <text x="14" y="22" font-weight="700" fill="#0F172A">AGENTS.md</text>
-      <text x="14" y="40" font-size="11" fill="#475569">5-phase safe setup rules</text>
+    <g transform="translate(14, 50)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+      <rect x="0" y="0" width="242" height="54" fill="#FAF5FF" stroke="#A855F7" stroke-width="1.5"/>
+      <text x="12" y="22" font-size="12.5" font-weight="700" fill="#2E1065">AGENTS.md</text>
+      <text x="12" y="40" font-size="11" fill="#6B21A8">5-phase safe setup rules</text>
 
-      <rect x="0" y="66" width="236" height="52" rx="9" fill="#F8FAFC" stroke="#CBD5E1"/>
-      <text x="14" y="88" font-weight="700" fill="#0F172A">manifest.json</text>
-      <text x="14" y="106" font-size="11" fill="#475569">Machine-readable registry</text>
+      <rect x="0" y="68" width="242" height="54" fill="#FAF5FF" stroke="#A855F7" stroke-width="1.5"/>
+      <text x="12" y="90" font-size="12.5" font-weight="700" fill="#2E1065">manifest.json</text>
+      <text x="12" y="108" font-size="11" fill="#6B21A8">6-module typed registry</text>
 
-      <rect x="0" y="132" width="236" height="92" rx="9" fill="#F0FDF4" stroke="#BBF7D0"/>
-      <text x="14" y="153" font-weight="700" fill="#065F46">modules/</text>
-      <text x="14" y="172" font-size="11" fill="#047857">• skills/ (Bundled + MIT)</text>
-      <text x="14" y="190" font-size="11" fill="#047857">• upstream/ (Declarative)</text>
-      <text x="14" y="208" font-size="11" fill="#047857">• network/ (Opt-in guardian)</text>
+      <rect x="0" y="136" width="242" height="94" fill="#F3E8FF" stroke="#7E22CE" stroke-width="1.5"/>
+      <text x="12" y="158" font-size="12.5" font-weight="700" fill="#2E1065">modules/</text>
+      <text x="12" y="178" font-size="11" fill="#6B21A8">&gt; skills/   (Bundled MIT)</text>
+      <text x="12" y="196" font-size="11" fill="#6B21A8">&gt; upstream/ (Declarative)</text>
+      <text x="12" y="214" font-size="11" fill="#6B21A8">&gt; network/  (Opt-in guard)</text>
     </g>
   </g>
 
-  <!-- Column 2: Agent Execution Loop -->
-  <g transform="translate(362, 74)">
-    <rect x="0" y="0" width="336" height="286" rx="14" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.5"/>
-    <rect x="0" y="0" width="336" height="38" rx="14" fill="#0F172A"/>
-    <rect x="0" y="24" width="336" height="14" fill="#0F172A"/>
-    <text x="18" y="24" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#F8FAFC">2. USER'S ANTIGRAVITY AGENT</text>
+  <!-- PANEL 02: AGENT ENGINE -->
+  <g transform="translate(362, 66)">
+    <rect x="6" y="6" width="336" height="296" fill="#D8B4FE"/>
+    <rect x="0" y="0" width="336" height="296" fill="#FFFFFF" stroke="#C026D3" stroke-width="2.5"/>
+    <rect x="0" y="0" width="336" height="34" fill="#581C87" stroke="#C026D3" stroke-width="2"/>
+    <text x="14" y="22" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#FAF5FF">[02] AGENT://EXEC_LOOP</text>
 
-    <g transform="translate(18, 54)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12.5">
-      <rect x="0" y="0" width="300" height="36" rx="8" fill="#F1F5F9"/>
-      <text x="14" y="22.5" font-weight="700" fill="#0284C7">01</text>
-      <text x="40" y="22.5" fill="#0F172A">Probe OS, Node/Python &amp; existing plugins</text>
+    <g transform="translate(16, 48)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">
+      <rect x="0" y="0" width="304" height="38" fill="#FAF5FF" stroke="#A855F7" stroke-width="1.5"/>
+      <text x="12" y="24" font-weight="700" fill="#9333EA">01</text>
+      <text x="38" y="24" fill="#2E1065">PROBE OS, runtimes &amp; plugins</text>
 
-      <rect x="0" y="46" width="300" height="36" rx="8" fill="#F1F5F9"/>
-      <text x="14" y="68.5" font-weight="700" fill="#0284C7">02</text>
-      <text x="40" y="68.5" fill="#0F172A">Present interactive module checklist</text>
+      <rect x="0" y="48" width="304" height="38" fill="#FAF5FF" stroke="#A855F7" stroke-width="1.5"/>
+      <text x="12" y="72" font-weight="700" fill="#9333EA">02</text>
+      <text x="38" y="72" fill="#2E1065">SELECT interactive module menu</text>
 
-      <rect x="0" y="92" width="300" height="36" rx="8" fill="#E0F2FE" stroke="#7DD3FC"/>
-      <text x="14" y="114.5" font-weight="700" fill="#0369A1">03</text>
-      <text x="40" y="114.5" font-weight="600" fill="#0F172A">Install incrementally (zero overwrite)</text>
+      <rect x="0" y="96" width="304" height="38" fill="#F3E8FF" stroke="#C026D3" stroke-width="2"/>
+      <text x="12" y="120" font-weight="700" fill="#C026D3">03</text>
+      <text x="38" y="120" font-weight="700" fill="#2E1065">INSTALL isolated, 0 overwrite</text>
 
-      <rect x="0" y="138" width="300" height="36" rx="8" fill="#F1F5F9"/>
-      <text x="14" y="160.5" font-weight="700" fill="#059669">04</text>
-      <text x="40" y="160.5" fill="#0F172A">Validate JSON, CLI strict check &amp; tests</text>
+      <rect x="0" y="144" width="304" height="38" fill="#FAF5FF" stroke="#A855F7" stroke-width="1.5"/>
+      <text x="12" y="168" font-weight="700" fill="#9333EA">04</text>
+      <text x="38" y="168" fill="#2E1065">VERIFY JSON, strict CLI, tests</text>
 
-      <rect x="0" y="184" width="300" height="36" rx="8" fill="#F1F5F9"/>
-      <text x="14" y="206.5" font-weight="700" fill="#059669">05</text>
-      <text x="40" y="206.5" fill="#0F172A">Report paths, activation &amp; rollback</text>
+      <rect x="0" y="192" width="304" height="38" fill="#FAF5FF" stroke="#A855F7" stroke-width="1.5"/>
+      <text x="12" y="216" font-weight="700" fill="#9333EA">05</text>
+      <text x="38" y="216" fill="#2E1065">HANDOFF paths &amp; rollback cmd</text>
     </g>
   </g>
 
-  <!-- Column 3: Isolated Target Environment -->
-  <g transform="translate(760, 74)">
-    <rect x="0" y="0" width="328" height="286" rx="14" fill="#FFFFFF" stroke="#CBD5E1"/>
-    <rect x="0" y="0" width="328" height="38" rx="14" fill="#ECFDF5"/>
-    <rect x="0" y="24" width="328" height="14" fill="#ECFDF5"/>
-    <text x="18" y="24" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#047857">3. ISOLATED USER PLUGINS</text>
+  <!-- PANEL 03: ISOLATED PLUGINS -->
+  <g transform="translate(760, 66)">
+    <rect x="5" y="5" width="324" height="296" fill="#D8B4FE"/>
+    <rect x="0" y="0" width="324" height="296" fill="#FFFFFF" stroke="#581C87" stroke-width="2"/>
+    <rect x="0" y="0" width="324" height="34" fill="#F3E8FF" stroke="#581C87" stroke-width="2"/>
+    <text x="14" y="22" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#4C1D95">[03] HOST://PLUGINS_DIR</text>
 
-    <g transform="translate(16, 54)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">
-      <rect x="0" y="0" width="296" height="52" rx="9" fill="#F0F9FF" stroke="#BAE6FD"/>
-      <text x="14" y="21" font-weight="700" fill="#0369A1">~/.gemini/config/plugins/agy-fast</text>
-      <text x="14" y="39" font-size="10.5" fill="#475569">5 Eager MCP tools + SessionStart hook</text>
+    <g transform="translate(14, 48)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">
+      <rect x="0" y="0" width="296" height="52" fill="#FAF5FF" stroke="#A855F7" stroke-width="1.5"/>
+      <text x="12" y="21" font-size="11.5" font-weight="700" fill="#2E1065">~/.gemini/config/plugins/agy-fast</text>
+      <text x="12" y="39" font-size="10.5" fill="#6B21A8">5 Eager MCP tools + SessionStart</text>
 
-      <rect x="0" y="64" width="296" height="68" rx="9" fill="#F0FDF4" stroke="#BBF7D0"/>
-      <text x="14" y="85" font-weight="700" fill="#047857">.../plugins/made-in-heaven-skills</text>
-      <text x="14" y="103" font-size="10.5" fill="#334155">• literature-review (Bundled Python)</text>
-      <text x="14" y="119" font-size="10.5" fill="#334155">• apple-design (MIT + Upstream path)</text>
+      <rect x="0" y="64" width="296" height="68" fill="#F3E8FF" stroke="#7E22CE" stroke-width="1.5"/>
+      <text x="12" y="84" font-size="11.5" font-weight="700" fill="#2E1065">.../plugins/made-in-heaven-skills</text>
+      <text x="12" y="103" font-size="10.5" fill="#6B21A8">&gt; literature-review (Stdlib Py)</text>
+      <text x="12" y="120" font-size="10.5" fill="#6B21A8">&gt; apple-design (MIT + Upstream)</text>
 
-      <rect x="0" y="144" width="296" height="36" rx="9" fill="#F8FAFC" stroke="#CBD5E1"/>
-      <text x="14" y="166" font-weight="700" fill="#0F172A">.../plugins/visual-explainer</text>
+      <rect x="0" y="144" width="296" height="36" fill="#FAF5FF" stroke="#A855F7" stroke-width="1.5"/>
+      <text x="12" y="167" font-size="11.5" font-weight="700" fill="#2E1065">.../plugins/visual-explainer</text>
 
-      <rect x="0" y="190" width="296" height="36" rx="9" fill="#FFFBEB" stroke="#FDE68A"/>
-      <text x="14" y="212" font-weight="700" fill="#B45309">Optional: context-viewer · net-guardian</text>
+      <rect x="0" y="192" width="296" height="38" fill="#FDF4FF" stroke="#C026D3" stroke-width="1.5" stroke-dasharray="4 3"/>
+      <text x="12" y="215" font-size="11" font-weight="700" fill="#C026D3">OPT: context-viewer :: net-guardian</text>
     </g>
   </g>
 
-  <!-- Connecting Arrows -->
-  <line x1="300" y1="217" x2="354" y2="217" stroke="#0284C7" stroke-width="2" marker-end="url(#arrow-blue-l)"/>
-  <line x1="698" y1="217" x2="752" y2="217" stroke="#059669" stroke-width="2" marker-end="url(#arrow-green-l)"/>
+  <!-- Crisp Pixel Signal Buses -->
+  <rect x="300" y="212" width="52" height="4" fill="#7E22CE"/>
+  <rect x="348" y="206" width="4" height="16" fill="#7E22CE"/>
+  <rect x="352" y="209" width="4" height="10" fill="#7E22CE"/>
+  <rect x="356" y="212" width="4" height="4" fill="#7E22CE"/>
+  <text x="330" y="202" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" fill="#7E22CE">READ</text>
+
+  <rect x="698" y="212" width="52" height="4" fill="#C026D3"/>
+  <rect x="746" y="206" width="4" height="16" fill="#C026D3"/>
+  <rect x="750" y="209" width="4" height="10" fill="#C026D3"/>
+  <rect x="754" y="212" width="4" height="4" fill="#C026D3"/>
+  <text x="728" y="202" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" fill="#C026D3">SYNC</text>
 </svg>

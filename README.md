@@ -3,36 +3,38 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.svg" />
   <source media="(prefers-color-scheme: light)" srcset="assets/banner-light.svg" />
-  <img src="assets/banner-light.svg" alt="made-in-heaven — Agent-First Environment & Skill Kit for Google Antigravity" width="100%" />
+  <img src="assets/banner-dark.svg" alt="MADE IN HEAVEN — Cyber-Pixel Agent-First Kit for Google Antigravity" width="100%" />
 </picture>
 
 <br />
 
-[![Agent-First](https://img.shields.io/badge/Agent--First-One--Prompt%20Setup-0284C7?style=flat-square&labelColor=0F172A)](#quick-start-for-agents)
-[![Modules](https://img.shields.io/badge/Modules-6%20Curated-10B981?style=flat-square&labelColor=0F172A)](#module-catalog)
-[![Platforms](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-64748B?style=flat-square&labelColor=0F172A)](INSTALL.md)
-[![Non-Destructive](https://img.shields.io/badge/Install-Zero%20Overwrite-22C55E?style=flat-square&labelColor=0F172A)](#safety--non-destructive-design)
-[![License: MIT](https://img.shields.io/badge/License-MIT-38BDF8?style=flat-square&labelColor=0F172A)](LICENSE)
+[![Agent-First](https://img.shields.io/badge/AGENT--FIRST-ONE--PROMPT%20SETUP-A855F7?style=flat-square&labelColor=090612)](#01--one-prompt-agent-setup)
+[![Modules](https://img.shields.io/badge/MODULES-06%20CURATED-C026D3?style=flat-square&labelColor=090612)](#03--module-matrix)
+[![Install](https://img.shields.io/badge/INSTALL-ZERO%20OVERWRITE-9333EA?style=flat-square&labelColor=090612)](#04--guardrails--privacy)
+[![Platforms](https://img.shields.io/badge/OS-LINUX%20%7C%20MACOS%20%7C%20WINDOWS-7E22CE?style=flat-square&labelColor=090612)](INSTALL.md)
+[![License: MIT](https://img.shields.io/badge/LICENSE-MIT-6D28D9?style=flat-square&labelColor=090612)](LICENSE)
 
-**English** · [简体中文](README.zh-CN.md) · [Quick Start](#quick-start-for-agents) · [Module Catalog](#module-catalog) · [Architecture](#how-it-works) · [Agent Protocol](AGENTS.md) · [App Settings Guide](docs/app-settings-guide.md)
+**`[ ENGLISH ]`** · [`[ 简体中文 ]`](README.zh-CN.md) · [`[ 01 SETUP ]`](#01--one-prompt-agent-setup) · [`[ 02 PIPELINE ]`](#02--execution-pipeline) · [`[ 03 MODULES ]`](#03--module-matrix) · [`[ 04 SAFETY ]`](#04--guardrails--privacy) · [`[ AGENTS.md ]`](AGENTS.md)
 
 </div>
 
 ---
 
-**`made-in-heaven`** is an **agent-first, modular enhancement kit** for **Google Antigravity** (Desktop 2.0, CLI `agy`, and IDE). Instead of maintaining brittle install scripts or hand-copying dotfiles across machines, it pairs a machine-readable [`manifest.json`](manifest.json) with a strict 5-phase [`AGENTS.md`](AGENTS.md) protocol—so **any Antigravity Agent can inspect your environment, present an interactive checklist, and safely install only the modules you want**.
+**`made-in-heaven`** is an **agent-first, modular kit** for **Google Antigravity** (`Desktop 2.0` · `agy CLI` · `IDE`).
 
-| One-Prompt Onboarding | Hybrid Clean Licensing | Isolated Plugin Namespaces | Cross-Platform Ready |
+No brittle shell dotfiles. No blind overwrites. Drop one prompt into your Antigravity Agent—it reads [`AGENTS.md`](AGENTS.md) + [`manifest.json`](manifest.json), probes your machine read-only, shows an interactive checklist, installs only what you pick into isolated plugin namespaces, and verifies every module.
+
+| `01 // ONBOARDING` | `02 // LICENSING` | `03 // ISOLATION` | `04 // TARGETS` |
 | :---: | :---: | :---: | :---: |
-| **Copy → Paste → Select**<br><sub>Agent probes, installs & verifies</sub> | **Bundled + Upstream**<br><sub>Preserves all MIT notices & origins</sub> | **Zero Overwrite**<br><sub>Toggle cleanly in Antigravity UI</sub> | **Linux · macOS · Windows**<br><sub>Auto-detects `~/.gemini/config`</sub> |
+| **One-Prompt Setup**<br><sub>Probe → Pick → Install → Verify</sub> | **Hybrid & Clean**<br><sub>Bundled + Upstream · MIT preserved</sub> | **Zero Overwrite**<br><sub>Toggle per-plugin in Antigravity UI</sub> | **Linux · macOS · Win**<br><sub>Auto-resolves `~/.gemini/config`</sub> |
 
 ---
 
-## Quick Start for Agents
+## 01 // ONE-PROMPT AGENT SETUP
 
-You don't need to clone or configure files manually. Copy **any prompt** below and send it directly to your **Antigravity Agent**:
+Copy **any prompt** below and paste it directly into your **Antigravity Agent**:
 
-### Option 1 — Interactive Menu Setup *(Recommended)*
+### `[MODE A]` Interactive Menu *(Recommended)*
 
 ```text
 Read https://github.com/epsilon10111/made-in-heaven/blob/main/AGENTS.md and manifest.json.
@@ -40,13 +42,13 @@ First probe my OS, runtime toolchain, and existing Antigravity plugins without m
 Then show me an interactive checklist of available modules so I can choose what to install, apply them incrementally without overwriting my existing setup, and verify every installed item.
 ```
 
-### Option 2 — Install Specific Modules Directly
+### `[MODE B]` Direct Selective Install
 
 ```text
 Follow AGENTS.md and manifest.json from https://github.com/epsilon10111/made-in-heaven to install only `agy-fast`, `literature-review`, and `apple-design` into my Antigravity environment, then verify the installation.
 ```
 
-### Option 3 — Fix Disconnects Behind a Proxy *(`Agent execution terminated due to error`)*
+### `[MODE C]` Fix Proxy Disconnects *(`Agent execution terminated due to error`)*
 
 ```text
 Read https://github.com/epsilon10111/made-in-heaven/blob/main/docs/network-debugging-playbook.md and AGENTS.md.
@@ -56,71 +58,71 @@ and only after I approve the plan install the `agy-net-guardian` module and veri
 ```
 
 > [!TIP]
-> **Already cloned locally?** Just open this folder in Antigravity and say:
+> **Already cloned locally?** Open this repo in Antigravity and tell it:
 > *"Read `AGENTS.md` and `manifest.json` in this repo and walk me through setting up my Antigravity environment."*
 
 ---
 
-## How It Works
+## 02 // EXECUTION PIPELINE
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/architecture-dark.svg" />
     <source media="(prefers-color-scheme: light)" srcset="assets/architecture-light.svg" />
-    <img src="assets/architecture-light.svg" alt="Agent-First Modular Installation Architecture" width="100%" />
+    <img src="assets/architecture-dark.svg" alt="Agent-First Modular Installation Pipeline" width="100%" />
   </picture>
 </p>
 
-1. **Preflight Probe**: Detects OS, Node.js / Python / Git / `agy` CLI versions, and already-installed plugins in `~/.gemini/config/plugins/`.
-2. **Interactive Selection**: Shows what is installed vs. available, flags missing prerequisites, and asks you to pick modules.
-3. **Incremental Namespaced Install**: Installs bundled skills under `made-in-heaven-skills/` and pulls third-party tools from their official upstreams.
-4. **Verification & Handoff**: Validates JSON manifests, runs built-in self-checks, and provides exact activation & rollback instructions.
+1. **`PROBE`** — Reads OS, Node / Python / Git / `agy` versions, and `~/.gemini/config/plugins/` without touching disk.
+2. **`SELECT`** — Displays installed vs. available modules, flags missing runtimes, waits for explicit user picks.
+3. **`INSTALL`** — Places bundled skills in `made-in-heaven-skills/`; pulls upstream tools from official repos.
+4. **`VERIFY`** — Validates JSON manifests, runs `agy plugin validate --strict` & built-in self-tests, outputs rollback commands.
 
 ---
 
-## Module Catalog
+## 03 // MODULE MATRIX
 
-### Performance & Latency
+### `[PERF]` Latency & Quota Acceleration
 
-| Module | Source | What It Brings | Prerequisites | Impact / Risk |
+| Module | Source | Capability | Runtime | Impact |
 | :--- | :---: | :--- | :---: | :---: |
-| **[`agy-fast`](modules/upstream/agy-fast.md)** | `Upstream` · [INK-Q/agy-fast](https://github.com/INK-Q/agy-fast) (MIT) | **5 Eager MCP tools** (`batch_search`, `apply_edits`, `read_slices`, `quick_outline`, `run_checks`) + `<50ms` `SessionStart` snapshot hook to reduce tool-call latency and token consumption | Node.js ≥ 20 | Zero client patching · New session |
+| **[`agy-fast`](modules/upstream/agy-fast.md)** | `UPSTREAM`<br>[INK-Q/agy-fast](https://github.com/INK-Q/agy-fast) · MIT | **5 eager local MCP tools** (`batch_search`, `apply_edits`, `read_slices`, `quick_outline`, `run_checks`) + `<50ms` `SessionStart` snapshot hook | Node ≥ 20 | Zero patch · New session |
 
-### Curated Workflow Skills
+### `[SKILLS]` Curated Workflows
 
-| Module | Source | What It Brings | Prerequisites | Impact / Risk |
+| Module | Source | Capability | Runtime | Impact |
 | :--- | :---: | :--- | :---: | :---: |
-| **[`literature-review`](modules/skills/literature-review/SKILL.md)** | `Bundled` (MIT) | Source-faithful **offline HTML literature review builder** (Python stdlib only): inline green citations, per-claim evidence sidebar, zoomable original figures, and line-by-line manuscript view | Python ≥ 3.10 | Zero client patching · New session |
-| **[`apple-design`](modules/skills/apple-design/SKILL.md)** | `Bundled` · [emilkowalski/skills](https://github.com/emilkowalski/skills/blob/main/skills/apple-design/SKILL.md) (MIT) | Apple WWDC **fluid interface & physical motion guidelines** for the web (interruptible springs, damping/response values, velocity handoff, rubber-banding, optical typography, reduced-motion). Original [`LICENSE`](modules/skills/apple-design/LICENSE) & [`UPSTREAM.md`](modules/skills/apple-design/UPSTREAM.md) preserved | None | Zero client patching · New session |
-| **[`visual-explainer`](modules/upstream/visual-explainer.md)** | `Upstream` · [nicobailon/visual-explainer](https://github.com/nicobailon/visual-explainer) (MIT) | Self-contained **HTML visual explanations** for system architectures, code diffs, plan reviews, comparison tables, slide decks, and animated steppers | Git · Node.js ≥ 20 | Zero client patching · New session |
+| **[`literature-review`](modules/skills/literature-review/SKILL.md)** | `BUNDLED`<br>MIT | Source-faithful **offline HTML literature review builder** (stdlib Python): inline green citations, per-claim evidence drawer, zoomable figures, line-synced manuscript | Python ≥ 3.10 | Zero patch · New session |
+| **[`apple-design`](modules/skills/apple-design/SKILL.md)** | `BUNDLED`<br>[emilkowalski/skills](https://github.com/emilkowalski/skills/blob/main/skills/apple-design/SKILL.md) · MIT | Apple WWDC **fluid interface & spring physics rules** for the web (interruptible springs, velocity handoff, rubber-banding, optical type). Original [`LICENSE`](modules/skills/apple-design/LICENSE) & [`UPSTREAM.md`](modules/skills/apple-design/UPSTREAM.md) preserved | None | Zero patch · New session |
+| **[`visual-explainer`](modules/upstream/visual-explainer.md)** | `UPSTREAM`<br>[nicobailon/visual-explainer](https://github.com/nicobailon/visual-explainer) · MIT | Self-contained **HTML visual explanations**: architecture SVGs, diff/plan reviews, comparison tables, slide decks & animated steppers | Git · Node ≥ 20 | Zero patch · New session |
 
-### Desktop Client UX Enhancements *(Optional)*
+### `[DESKTOP]` Client Telemetry & UI *(Opt-In)*
 
-| Module | Source | What It Brings | Prerequisites | Impact / Risk |
+| Module | Source | Capability | Runtime | Impact |
 | :--- | :---: | :--- | :---: | :---: |
-| **[`antigravity-context-viewer`](modules/upstream/antigravity-context-viewer.md)** | `Upstream` · [elviscjn-cjn/antigravity-context-viewer](https://github.com/elviscjn-cjn/antigravity-context-viewer) (MIT) | Desktop **context window meter**, model quota ring, tokens/sec speed tracker, usage heatmap, and optional Simplified Chinese UI localization | Git · Node.js ≥ 22.4 | Desktop ASAR patch (Win/Linux) or patchless CDP `watch` (macOS) · Manual restart |
+| **[`antigravity-context-viewer`](modules/upstream/antigravity-context-viewer.md)** | `UPSTREAM`<br>[elviscjn-cjn/antigravity-context-viewer](https://github.com/elviscjn-cjn/antigravity-context-viewer) · MIT | Desktop **context window meter**, model quota ring, tokens/sec telemetry, activity heatmap & optional Simplified Chinese UI localization | Git · Node ≥ 22.4 | ASAR patch (Win/Linux) or patchless `watch` (macOS) · Manual restart |
 
-### Network Stability *(Optional · only if you hit disconnects behind a proxy)*
+### `[NET]` Proxy Stability *(Opt-In · Disconnects Only)*
 
-| Module | Source | What It Brings | Prerequisites | Impact / Risk |
+| Module | Source | Capability | Runtime | Impact |
 | :--- | :---: | :--- | :---: | :---: |
-| **[`agy-net-guardian`](modules/network/agy-net-guardian/GUIDE.md)** | `Bundled` (MIT) | Fixes **`Agent execution terminated due to error`** behind a proxy. A dedicated Antigravity-only proxy group over *all* your subscription's nodes + a guardian that probes the **real auth + inference endpoints**, learns from `language_server.log`, measures which nodes cut idle streams, and fails over in seconds. **Subscription-agnostic** (no node names or credentials stored) — switch provider and it adapts. Diagnosis workflow for agents: [`docs/network-debugging-playbook.md`](docs/network-debugging-playbook.md) | Python ≥ 3.8 · a mihomo-based client (Clash Verge Rev automated) · PyYAML for `deep-profile` | Edits the client's merge config (backed up) + user service · **explicit consent** · Linux tested |
+| **[`agy-net-guardian`](modules/network/agy-net-guardian/GUIDE.md)** | `BUNDLED`<br>MIT | Fixes **`Agent execution terminated due to error`** behind a proxy. Dedicated Antigravity proxy group over all subscription nodes + guardian probing real auth & inference endpoints, learning from `language_server.log`, measuring idle-stream survival & failing over in seconds. **Subscription-agnostic** (zero credentials stored). Playbook: [`docs/network-debugging-playbook.md`](docs/network-debugging-playbook.md) | Python ≥ 3.8 · mihomo client (Clash Verge Rev automated) · PyYAML for `deep-profile` | Edits merge config (backed up) + user service · **explicit consent** · Linux tested |
 
 ---
 
-## Safety & Non-Destructive Design
+## 04 // GUARDRAILS & PRIVACY
 
-- **Zero Personal Rule Lock-In**: No opinionated personal language rules, private repo paths, or secrets are bundled into this repository.
-- **No Overwriting Existing Plugins**: Bundled skills are grouped under the dedicated `made-in-heaven-skills` namespace so they never collide with your own plugins or rules.
-- **Clean One-Step Rollback**: Every module can be disabled in Antigravity **Customizations → Installed** or cleanly removed without leaving residue. See [`docs/troubleshooting.md`](docs/troubleshooting.md).
-- **Respects System Boundaries**: Never kills a live Antigravity Desktop process from inside an active chat and never tampers with protected `config.json` files.
-- **Your Proxy Secrets Stay Yours**: The network module never reads, prints, stores or uploads subscription links or node credentials, and [`tools/check-no-secrets.py`](tools/check-no-secrets.py) blocks them (and your username/paths) from ever reaching a commit — it builds a deny-list from *your own* proxy client config and searches the repo for it.
-- **Network Changes Need Consent**: Agents must show a read-only plan first; every edited file is backed up, configs are validated before the live reload, and `--uninstall` restores everything.
+- **`NO PERSONAL LOCK-IN`** — Zero opinionated language rules, private workspace paths, or credentials inside this repo.
+- **`ISOLATED NAMESPACES`** — Bundled skills live in `made-in-heaven-skills/` and never touch your existing plugins or rules.
+- **`ONE-STEP ROLLBACK`** — Toggle any plugin off in **Customizations → Installed** or run the clean uninstall commands in [`docs/troubleshooting.md`](docs/troubleshooting.md).
+- **`SYSTEM BOUNDARIES`** — Never force-kills a live Antigravity Desktop process from inside chat; never edits protected `config.json`.
+- **`ZERO SECRET LEAKS`** — [`tools/check-no-secrets.py`](tools/check-no-secrets.py) builds a local deny-list from your proxy client and blocks subscription URLs, node credentials, and personal paths before commit.
+- **`CONSENT BEFORE NET EDITS`** — Network changes always start read-only, back up every touched file, validate with `mihomo -t`, and revert cleanly via `--uninstall`.
 
 ---
 
 <details>
-<summary><strong>Repository Structure</strong></summary>
+<summary><code>[+] REPOSITORY TREE</code></summary>
 
 ```text
 made-in-heaven/
@@ -128,9 +130,9 @@ made-in-heaven/
 ├── README.zh-CN.md                    # Simplified Chinese homepage
 ├── AGENTS.md                          # 5-phase Agent installation & verification protocol
 ├── INSTALL.md                         # Manual cross-platform setup reference
-├── manifest.json                      # Machine-readable module registry
+├── manifest.json                      # Machine-readable 6-module registry
 ├── THIRD_PARTY_NOTICES.md             # Upstream licenses & attributions
-├── assets/                            # Adaptive light/dark SVG banners & diagrams
+├── assets/                            # Cyber-purple pixel SVG banners & flow diagrams (dark/light)
 ├── modules/
 │   ├── skills/
 │   │   ├── literature-review/         # Offline HTML literature review generator
@@ -141,7 +143,7 @@ made-in-heaven/
 │   │       ├── install.py             #   read-only plan → --apply → --uninstall
 │   │       ├── bin/agy-guardian       #   the guardian (stdlib only)
 │   │       ├── templates/             #   systemd user-service template
-│   │       └── tests/                 #   fake-controller + isolated-mihomo tests, scanner tests
+│   │       └── tests/                 #   fake-controller + isolated-mihomo + scanner tests
 │   └── upstream/
 │       ├── agy-fast.md                # Declarative setup card for INK-Q/agy-fast
 │       ├── visual-explainer.md        # Declarative setup card for nicobailon/visual-explainer
@@ -150,24 +152,24 @@ made-in-heaven/
 │   └── check-no-secrets.py            # Pre-commit scanner: proxy credentials, subscription links, personal paths
 └── docs/
     ├── app-settings-guide.md          # Recommended Desktop & CLI ergonomic settings
-    ├── network-debugging-playbook.md  # Agent workflow for diagnosing & fixing proxy-related Antigravity failures
+    ├── network-debugging-playbook.md  # Agent workflow for diagnosing & fixing proxy-related failures
     └── troubleshooting.md             # Cross-platform FAQ & clean rollback commands
 ```
 
 </details>
 
 <details>
-<summary><strong>Manual Setup, App Settings & Troubleshooting</strong></summary>
+<summary><code>[+] MANUAL INSTALL, APP SETTINGS &amp; DOCS</code></summary>
 
 - **Manual Installation (Linux / macOS / Windows)**: [`INSTALL.md`](INSTALL.md)
 - **Recommended Antigravity Desktop & CLI Settings**: [`docs/app-settings-guide.md`](docs/app-settings-guide.md)
 - **Troubleshooting & Rollback Commands**: [`docs/troubleshooting.md`](docs/troubleshooting.md)
-- **Network debugging playbook for agents (proxy / disconnects)**: [`docs/network-debugging-playbook.md`](docs/network-debugging-playbook.md)
+- **Network Debugging Playbook (Proxy / Disconnects)**: [`docs/network-debugging-playbook.md`](docs/network-debugging-playbook.md)
 
 </details>
 
 ---
 
-## License & Attributions
+## LICENSE & ATTRIBUTIONS
 
-This repository is released under the **[MIT License](LICENSE)**. Third-party projects and redistributed skills retain their original licenses and copyright notices—see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for full details.
+Released under the **[MIT License](LICENSE)**. Upstream modules and redistributed skills keep their original licenses, copyright notices, and repository paths — see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

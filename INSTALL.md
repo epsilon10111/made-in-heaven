@@ -1,6 +1,6 @@
 # Manual & Agent Installation Guide
 
-> **Fastest path**: You do not need to run commands by hand — copy the one-click prompt from [`README.md`](README.md#quick-start-for-agents) and send it to your Antigravity Agent. It will follow [`AGENTS.md`](AGENTS.md) and [`manifest.json`](manifest.json) automatically.
+> **Fastest path**: You do not need to run commands by hand — copy the one-click prompt from [`README.md`](README.md#01--one-prompt-agent-setup) and send it to your Antigravity Agent. It will follow [`AGENTS.md`](AGENTS.md) and [`manifest.json`](manifest.json) automatically.
 
 If you prefer manual control or offline review, follow the per-module instructions below.
 
