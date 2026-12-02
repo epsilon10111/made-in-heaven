@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 390" width="1120" height="390" role="img" aria-label="Agent-First Modular Installation Architecture">
+  <defs>
+    <marker id="arrow-l" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#64748B"/>
+    </marker>
+    <marker id="arrow-blue-l" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#0284C7"/>
+    </marker>
+    <marker id="arrow-green-l" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#059669"/>
+    </marker>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="1119" height="389" rx="16" fill="#F8FAFC" stroke="#CBD5E1"/>
+
+  <!-- Header -->
+  <text x="32" y="38" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="700" fill="#0F172A" letter-spacing="0.4">HOW AGENT ONE-CLICK SETUP WORKS</text>
+  <text x="1088" y="38" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" fill="#64748B">Linux · macOS · Windows</text>
+  <line x1="32" y1="52" x2="1088" y2="52" stroke="#E2E8F0"/>
+
+  <!-- Column 1: Repository Contract -->
+  <g transform="translate(32, 74)">
+    <rect x="0" y="0" width="268" height="286" rx="14" fill="#FFFFFF" stroke="#CBD5E1"/>
+    <rect x="0" y="0" width="268" height="38" rx="14" fill="#EFF6FF"/>
+    <rect x="0" y="24" width="268" height="14" fill="#EFF6FF"/>
+    <text x="18" y="24" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#1D4ED8">1. REPO PROTOCOL</text>
+
+    <g transform="translate(16, 56)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">
+      <rect x="0" y="0" width="236" height="52" rx="9" fill="#F8FAFC" stroke="#CBD5E1"/>
+      <text x="14" y="22" font-weight="700" fill="#0F172A">AGENTS.md</text>
+      <text x="14" y="40" font-size="11" fill="#475569">5-phase safe setup rules</text>
+
+      <rect x="0" y="66" width="236" height="52" rx="9" fill="#F8FAFC" stroke="#CBD5E1"/>
+      <text x="14" y="88" font-weight="700" fill="#0F172A">manifest.json</text>
+      <text x="14" y="106" font-size="11" fill="#475569">Machine-readable registry</text>
+
+      <rect x="0" y="132" width="236" height="92" rx="9" fill="#F0FDF4" stroke="#BBF7D0"/>
+      <text x="14" y="153" font-weight="700" fill="#065F46">modules/</text>
+      <text x="14" y="172" font-size="11" fill="#047857">• skills/ (Bundled + MIT)</text>
+      <text x="14" y="190" font-size="11" fill="#047857">• upstream/ (Declarative)</text>
+      <text x="14" y="208" font-size="11" fill="#047857">• network/ (Opt-in guardian)</text>
+    </g>
+  </g>
+
+  <!-- Column 2: Agent Execution Loop -->
+  <g transform="translate(362, 74)">
+    <rect x="0" y="0" width="336" height="286" rx="14" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.5"/>
+    <rect x="0" y="0" width="336" height="38" rx="14" fill="#0F172A"/>
+    <rect x="0" y="24" width="336" height="14" fill="#0F172A"/>
+    <text x="18" y="24" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#F8FAFC">2. USER'S ANTIGRAVITY AGENT</text>
+
+    <g transform="translate(18, 54)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12.5">
+      <rect x="0" y="0" width="300" height="36" rx="8" fill="#F1F5F9"/>
+      <text x="14" y="22.5" font-weight="700" fill="#0284C7">01</text>
+      <text x="40" y="22.5" fill="#0F172A">Probe OS, Node/Python &amp; existing plugins</text>
+
+      <rect x="0" y="46" width="300" height="36" rx="8" fill="#F1F5F9"/>
+      <text x="14" y="68.5" font-weight="700" fill="#0284C7">02</text>
+      <text x="40" y="68.5" fill="#0F172A">Present interactive module checklist</text>
+
+      <rect x="0" y="92" width="300" height="36" rx="8" fill="#E0F2FE" stroke="#7DD3FC"/>
+      <text x="14" y="114.5" font-weight="700" fill="#0369A1">03</text>
+      <text x="40" y="114.5" font-weight="600" fill="#0F172A">Install incrementally (zero overwrite)</text>
+
+      <rect x="0" y="138" width="300" height="36" rx="8" fill="#F1F5F9"/>
+      <text x="14" y="160.5" font-weight="700" fill="#059669">04</text>
+      <text x="40" y="160.5" fill="#0F172A">Validate JSON, CLI strict check &amp; tests</text>
+
+      <rect x="0" y="184" width="300" height="36" rx="8" fill="#F1F5F9"/>
+      <text x="14" y="206.5" font-weight="700" fill="#059669">05</text>
+      <text x="40" y="206.5" fill="#0F172A">Report paths, activation &amp; rollback</text>
+    </g>
+  </g>
+
+  <!-- Column 3: Isolated Target Environment -->
+  <g transform="translate(760, 74)">
+    <rect x="0" y="0" width="328" height="286" rx="14" fill="#FFFFFF" stroke="#CBD5E1"/>
+    <rect x="0" y="0" width="328" height="38" rx="14" fill="#ECFDF5"/>
+    <rect x="0" y="24" width="328" height="14" fill="#ECFDF5"/>
+    <text x="18" y="24" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#047857">3. ISOLATED USER PLUGINS</text>
+
+    <g transform="translate(16, 54)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">
+      <rect x="0" y="0" width="296" height="52" rx="9" fill="#F0F9FF" stroke="#BAE6FD"/>
+      <text x="14" y="21" font-weight="700" fill="#0369A1">~/.gemini/config/plugins/agy-fast</text>
+      <text x="14" y="39" font-size="10.5" fill="#475569">5 Eager MCP tools + SessionStart hook</text>
+
+      <rect x="0" y="64" width="296" height="68" rx="9" fill="#F0FDF4" stroke="#BBF7D0"/>
+      <text x="14" y="85" font-weight="700" fill="#047857">.../plugins/made-in-heaven-skills</text>
+      <text x="14" y="103" font-size="10.5" fill="#334155">• literature-review (Bundled Python)</text>
+      <text x="14" y="119" font-size="10.5" fill="#334155">• apple-design (MIT + Upstream path)</text>
+
+      <rect x="0" y="144" width="296" height="36" rx="9" fill="#F8FAFC" stroke="#CBD5E1"/>
+      <text x="14" y="166" font-weight="700" fill="#0F172A">.../plugins/visual-explainer</text>
+
+      <rect x="0" y="190" width="296" height="36" rx="9" fill="#FFFBEB" stroke="#FDE68A"/>
+      <text x="14" y="212" font-weight="700" fill="#B45309">Optional: context-viewer · net-guardian</text>
+    </g>
+  </g>
+
+  <!-- Connecting Arrows -->
+  <line x1="300" y1="217" x2="354" y2="217" stroke="#0284C7" stroke-width="2" marker-end="url(#arrow-blue-l)"/>
+  <line x1="698" y1="217" x2="752" y2="217" stroke="#059669" stroke-width="2" marker-end="url(#arrow-green-l)"/>
+</svg>

@@ -1,0 +1,747 @@
+#!/usr/bin/env python3
+"""agy-guardian - keep Google Antigravity's network path alive on mihomo-based proxy clients.
+
+It manages ONE proxy group (default: "Antigravity") through the mihomo external controller and
+touches nothing else: other groups, other processes' connections and your global node selection are
+never modified.
+
+What it does
+  * probes every candidate node against the REAL Antigravity endpoints (auth + inference); a node is
+    healthy only if both answer (a node that reaches one but not the other is a classic failure mode);
+  * tails Antigravity's language_server log; a mid-stream EOF / auth EOF immediately penalises the
+    node in use (exponential back-off for repeat offenders, persisted across restarts) and fails over;
+  * on failover, kills only Antigravity's connections that ride the bad node so they redial at once;
+  * ranks nodes by measured idle-survival (see `deep-profile`), then by order hint, then by latency;
+  * releases its pin on exit so the proxy client's own fallback logic takes over again.
+
+Subcommands:  run (default) | status | profile | deep-profile | release
+Standard library only (deep-profile additionally needs PyYAML).
+"""
+import argparse
+import http.client
+import json
+import os
+import re
+import shutil
+import signal
+import socket
+import ssl
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.parse
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+
+VERSION = "1.0.0"
+IS_WIN = os.name == "nt"
+
+
+def clock():
+    """Indirection so tests can fast-forward time."""
+    return time.time()
+
+
+# --------------------------------------------------------------------------- paths & config
+def app_dirs():
+    """Return (config_dir, state_dir). AGY_GUARDIAN_HOME overrides both (used by tests)."""
+    over = os.environ.get("AGY_GUARDIAN_HOME")
+    if over:
+        return over, over
+    home = os.path.expanduser("~")
+    if sys.platform == "darwin":
+        d = os.path.join(home, "Library", "Application Support", "agy-net-guardian")
+        return d, d
+    if IS_WIN:
+        return (os.path.join(os.environ.get("APPDATA", home), "agy-net-guardian"),
+                os.path.join(os.environ.get("LOCALAPPDATA", home), "agy-net-guardian"))
+    return (os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.join(home, ".config")), "agy-net-guardian"),
+            os.path.join(os.environ.get("XDG_STATE_HOME", os.path.join(home, ".local", "state")), "agy-net-guardian"))
+
+
+DEFAULTS = {
+    "controller": None,            # "unix:/path/to.sock" or "http://127.0.0.1:9097"; None = auto-detect
+    "secret": "",                  # controller secret, if the client set one
+    "group": "Antigravity",        # the proxy group this tool owns
+    "probe_urls": [                # BOTH must answer for a node to count as healthy
+        "https://www.googleapis.com/oauth2/v3/tokeninfo",       # auth path (login / token refresh)
+        "https://daily-cloudcode-pa.googleapis.com/",           # inference path (agent streaming)
+    ],
+    "probe_timeout_ms": 4000,
+    "interval_active": 8,          # seconds between cycles while Antigravity has live connections
+    "interval_idle": 30,           # ... and while it does not
+    "full_scan_active": 60,        # seconds between full scans of every node (active)
+    "full_scan_idle": 300,         # ... (idle)
+    "fast_set_size": 4,            # between full scans only current + top-N nodes are probed
+    "history": 6,                  # probe history length; promotion needs a full run of successes
+    "penalty_seconds": 90,         # base penalty after a log-reported stream failure
+    "penalty_max_seconds": 21600,  # cap for the exponential back-off (6 h)
+    "process_match": ["antigravity"],   # case-insensitive substrings of the process PATH
+    "ignore_nodes_regex": "(?i)(剩余流量|套餐到期|到期|流量|官网|订阅|expire|traffic|remaining|official|website)",
+    "order": [],                   # optional explicit priority list of node names (first = preferred)
+    "language_server_log": None,   # None = auto-detect per OS
+    "kill_connections": True,
+    "runtime_config": None,        # path of the client's generated mihomo config (used by deep-profile)
+}
+
+IDLE_PASS = 140     # seconds an idle TLS connection survived -> node is fine (Google's own LB cuts ~150 s)
+IDLE_FAIL = 120     # below this the node/route itself is cutting idle streams
+STRIKE_WINDOW = 86400
+BAD_LOG = re.compile(r'stream reading error|googleapis\.com\S*"?: (?:unexpected )?EOF')
+LOG_NOISE = ("play.googleapis.com", "gstatic.com", "marketplace")
+GROUP_TYPES = {"Selector", "Fallback", "URLTest", "LoadBalance", "Relay"}
+NON_NODE = {"Direct", "Reject", "RejectDrop", "Pass", "Compatible"}
+
+
+def load_config(path=None):
+    cfg = dict(DEFAULTS)
+    cdir, _ = app_dirs()
+    path = path or os.path.join(cdir, "config.json")
+    try:
+        with open(path, encoding="utf8") as f:
+            cfg.update(json.load(f))
+    except FileNotFoundError:
+        pass
+    if os.environ.get("AGY_CONTROLLER"):
+        cfg["controller"] = os.environ["AGY_CONTROLLER"]
+    if os.environ.get("AGY_CONTROLLER_SECRET"):
+        cfg["secret"] = os.environ["AGY_CONTROLLER_SECRET"]
+    return cfg
+
+
+def default_ls_log():
+    h = os.path.expanduser("~")
+    cands = [os.path.join(h, ".config", "Antigravity", "logs", "language_server.log"),
+             os.path.join(h, "Library", "Application Support", "Antigravity", "logs", "language_server.log"),
+             os.path.join(os.environ.get("APPDATA", ""), "Antigravity", "logs", "language_server.log")]
+    return next((p for p in cands if os.path.exists(p)), cands[0])
+
+
+def log(msg):
+    print(time.strftime("%H:%M:%S ") + msg, flush=True)
+
+
+# --------------------------------------------------------------------------- controller client
+class _UConn(http.client.HTTPConnection):
+    def __init__(self, path, timeout):
+        super().__init__("localhost", timeout=timeout)
+        self._path = path
+
+    def connect(self):
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(self.timeout)
+        s.connect(self._path)
+        self.sock = s
+
+
+class Client:
+    def __init__(self, controller, secret=""):
+        self.controller, self.secret = controller, secret or ""
+        if controller.startswith("unix:"):
+            self.kind, self.path = "unix", controller[5:]
+        else:
+            u = urllib.parse.urlparse(controller if "://" in controller else "http://" + controller)
+            self.kind, self.host, self.port = "tcp", u.hostname or "127.0.0.1", u.port or 9090
+
+    def request(self, method, path, body=None, timeout=10):
+        try:
+            c = _UConn(self.path, timeout) if self.kind == "unix" else \
+                http.client.HTTPConnection(self.host, self.port, timeout=timeout)
+            headers = {}
+            if body is not None:
+                headers["Content-Type"] = "application/json"
+            if self.secret:
+                headers["Authorization"] = "Bearer " + self.secret
+            c.request(method, path, json.dumps(body) if body is not None else None, headers)
+            r = c.getresponse()
+            raw = r.read()
+            c.close()
+            try:
+                obj = json.loads(raw) if raw else {}
+            except ValueError:
+                obj = {}
+            return r.status, obj
+        except Exception as e:  # noqa: BLE001 - network errors are data here
+            return 0, {"error": str(e)}
+
+
+def detect_controller(cfg):
+    """Return (Client|None, note)."""
+    cands = [cfg["controller"]] if cfg.get("controller") else []
+    cands += ["unix:/tmp/verge/verge-mihomo.sock", "http://127.0.0.1:9097", "http://127.0.0.1:9090"]
+    needs_secret = None
+    for c in cands:
+        cl = Client(c, cfg.get("secret", ""))
+        st, _ = cl.request("GET", "/version", timeout=3)
+        if st == 200:
+            return cl, "ok"
+        if st == 401:
+            needs_secret = c
+    if needs_secret:
+        return None, "controller %s is reachable but needs a secret (config.json 'secret' or AGY_CONTROLLER_SECRET)" % needs_secret
+    return None, "no mihomo controller found (set 'controller' in config.json or AGY_CONTROLLER)"
+
+
+def q(s):
+    return urllib.parse.quote(s, safe="")
+
+
+# --------------------------------------------------------------------------- state
+class State:
+    """strikes: node -> [timestamps]; idle: node -> {s, cap, ts}; events: recent log lines."""
+
+    def __init__(self, path):
+        self.path = path
+        self.strikes, self.idle, self.events = {}, {}, []
+        try:
+            with open(path, encoding="utf8") as f:
+                d = json.load(f)
+            self.strikes, self.idle, self.events = d.get("strikes", {}), d.get("idle", {}), d.get("events", [])
+        except (OSError, ValueError):
+            pass
+
+    def save(self):
+        try:
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            tmp = self.path + ".tmp"
+            with open(tmp, "w", encoding="utf8") as f:
+                json.dump({"strikes": self.strikes, "idle": self.idle, "events": self.events[-60:]}, f, ensure_ascii=False)
+            os.replace(tmp, self.path)
+        except OSError as e:
+            log("cannot save state: %s" % e)
+
+    def event(self, msg):
+        self.events.append("%s %s" % (time.strftime("%Y-%m-%d %H:%M:%S"), msg))
+
+    def recent_strikes(self, node, now):
+        return [t for t in self.strikes.get(node, []) if now - t < STRIKE_WINDOW]
+
+    def add_strike(self, node, now):
+        self.strikes[node] = self.recent_strikes(node, now) + [now]
+        self.save()
+
+
+# --------------------------------------------------------------------------- log tail
+class LogTail:
+    def __init__(self, path):
+        self.path, self.ino, self.pos = path, None, 0
+
+    def new_lines(self):
+        try:
+            st = os.stat(self.path)
+        except OSError:
+            return []
+        if self.ino is None:                       # first call: start at EOF, ignore history
+            self.ino, self.pos = st.st_ino, st.st_size
+            return []
+        if st.st_ino != self.ino or st.st_size < self.pos:   # rotated / recreated by an app restart
+            self.ino, self.pos = st.st_ino, 0
+        if st.st_size == self.pos:
+            return []
+        with open(self.path, "rb") as f:
+            f.seek(self.pos)
+            data = f.read()
+        self.pos += len(data)
+        return data.decode("utf8", "ignore").splitlines()
+
+    def recently_modified(self, seconds=300):
+        try:
+            return clock() - os.stat(self.path).st_mtime < seconds
+        except OSError:
+            return False
+
+
+# --------------------------------------------------------------------------- guardian
+class Guardian:
+    def __init__(self, api, cfg, state, dry_run=False, inject_fail=(), verbose=False):
+        self.api, self.cfg, self.state = api, cfg, state
+        self.dry_run, self.inject_fail, self.verbose = dry_run, set(inject_fail), verbose
+        self.hist, self.lat = {}, {}
+        self.tail = LogTail(cfg.get("language_server_log") or default_ls_log())
+        self.ignore_re = re.compile(cfg["ignore_nodes_regex"]) if cfg.get("ignore_nodes_regex") else None
+        self.stop = threading.Event()
+        self.last_state = None
+        self.last_full = 0.0
+        self.last_active = 0.0
+        self.ignore_logs_until = 0.0
+        self.active = False
+
+    # ---- discovery
+    def members(self):
+        st, d = self.api.request("GET", "/proxies")
+        if st != 200:
+            return None, [], "controller error: %s" % d.get("error", st)
+        proxies = d.get("proxies", {})
+        g = proxies.get(self.cfg["group"])
+        if not g:
+            return None, [], "group %r not found" % self.cfg["group"]
+        out = []
+        for n in g.get("all", []):
+            p = proxies.get(n, {})
+            if p.get("type") in GROUP_TYPES or p.get("type") in NON_NODE:
+                continue
+            if self.ignore_re and self.ignore_re.search(n):
+                continue
+            out.append((n, p.get("type", "?")))
+        return g, out, ""
+
+    def agy_conns(self):
+        st, d = self.api.request("GET", "/connections")
+        if st != 200:
+            return []
+        subs = [s.lower() for s in self.cfg["process_match"]]
+        return [c for c in d.get("connections", [])
+                if any(s in (c.get("metadata", {}).get("processPath") or "").lower() for s in subs)]
+
+    # ---- scoring
+    def tier(self, n, now):
+        t = 1
+        idle = self.state.idle.get(n)
+        if idle:
+            t = 0 if idle["s"] >= IDLE_PASS else (2 if idle["s"] < IDLE_FAIL else 1)
+        if self.state.recent_strikes(n, now):
+            t += 3
+        return t
+
+    def order_idx(self, n):
+        o = self.cfg.get("order") or []
+        return o.index(n) if n in o else len(o)
+
+    def key(self, n, now):
+        lat = self.lat.get(n)
+        return (self.tier(n, now), self.order_idx(n), lat if lat else 10 ** 9)
+
+    def penalty_until(self, n, now):
+        s = self.state.recent_strikes(n, now)
+        if not s:
+            return 0
+        return max(s) + min(self.cfg["penalty_seconds"] * 2 ** (len(s) - 1), self.cfg["penalty_max_seconds"])
+
+    def healthy(self, n):
+        h = self.hist.get(n)
+        return bool(h) and h[-1] and (len(h) < 2 or h[-2])
+
+    def full_good(self, n):
+        h = self.hist.get(n)
+        return bool(h) and len(h) == self.cfg["history"] and all(h)
+
+    # ---- probing
+    def probe_node(self, n):
+        if n in self.inject_fail:
+            return [None] * len(self.cfg["probe_urls"])
+        res = []
+        for u in self.cfg["probe_urls"]:
+            if res and res[-1] is None:
+                res.append(None)
+                continue
+            st, d = self.api.request(
+                "GET", "/proxies/%s/delay?url=%s&timeout=%d" % (q(n), q(u), self.cfg["probe_timeout_ms"]),
+                timeout=self.cfg["probe_timeout_ms"] / 1000 + 4)
+            res.append(d.get("delay") if st == 200 and d.get("delay") else None)
+        return res
+
+    def run_probes(self, names):
+        if not names:
+            return
+        with ThreadPoolExecutor(max_workers=min(8, len(names))) as ex:
+            for n, r in zip(names, ex.map(self.probe_node, names)):
+                ok = all(x is not None for x in r)
+                self.hist.setdefault(n, deque(maxlen=self.cfg["history"])).append(ok)
+                self.lat[n] = max(r) if ok else None
+
+    # ---- main decision
+    def cycle(self, probe=True):
+        now = clock()
+        g, members, err = self.members()
+        if g is None:
+            if self.last_state != ("err", err):
+                log("%s - waiting" % err)
+                self.last_state = ("err", err)
+            return
+        names = [n for n, _ in members]
+        cur, fixed = g.get("now"), g.get("fixed") or ""
+        if self.agy_conns() or self.tail.recently_modified():
+            self.last_active = now
+        self.active = now - self.last_active < 300
+
+        if probe:
+            full_every = self.cfg["full_scan_active"] if self.active else self.cfg["full_scan_idle"]
+            if now - self.last_full >= full_every or not self.hist:
+                targets, self.last_full = names, now
+            else:
+                top = sorted([n for n in names if self.healthy(n)], key=lambda n: self.key(n, now))
+                targets = list(dict.fromkeys(([cur] if cur in names else []) + top[:self.cfg["fast_set_size"]]
+                                             + [n for n in names if n not in self.hist]))
+            self.run_probes(targets)
+
+        healthy = [n for n in names if self.healthy(n)]
+        elig = [n for n in healthy if self.penalty_until(n, now) <= now] or healthy
+        cur_ok = cur in elig
+        best = min(elig, key=lambda n: self.key(n, now)) if elig else None
+        if not cur_ok:
+            target = best
+        else:
+            target = cur
+            if best and best != cur and self.key(best, now)[:2] < self.key(cur, now)[:2] and self.full_good(best):
+                target = best
+
+        summary = " ".join("%s:%s" % (n, ("%dms" % self.lat[n]) if self.lat.get(n) else "X") for n in names[:12])
+        st = (cur, fixed, target)
+        if self.verbose or st != self.last_state:
+            log("now=%s pinned=%s target=%s active=%s | %s%s" % (
+                cur, fixed or "-", target or "none-healthy", self.active, summary, " ..." if len(names) > 12 else ""))
+        self.last_state = st
+
+        if self.dry_run:
+            return
+        if target is None:
+            if fixed:
+                self.api.request("DELETE", "/proxies/" + q(self.cfg["group"]))
+                log("no healthy node: released the pin, the client's own fallback takes over")
+                self.state.event("released pin: no healthy node")
+                self.state.save()
+            return
+        if fixed != target:
+            code, _ = self.api.request("PUT", "/proxies/" + q(self.cfg["group"]), {"name": target})
+            killed = 0
+            if target != cur and not cur_ok and self.cfg["kill_connections"]:
+                killed = self.kill_conns(cur)
+                self.ignore_logs_until = clock() + 6          # our own kill causes EOFs - don't count them
+            if target == cur:
+                log("pinned %s (HTTP %s)" % (target, code))
+            else:
+                log("%s -> %s (HTTP %s)%s" % (cur, target, code, ", killed %d Antigravity connections on the old node" % killed if killed else ""))
+                self.state.event("switch %s -> %s" % (cur, target))
+            self.state.save()
+
+    def kill_conns(self, node):
+        n = 0
+        for c in self.agy_conns():
+            ch = c.get("chains") or []
+            if ch and ch[0] == node:
+                self.api.request("DELETE", "/connections/" + c["id"])
+                n += 1
+        return n
+
+    # ---- log feedback
+    def check_log(self, cur):
+        lines = self.tail.new_lines()
+        if clock() < self.ignore_logs_until:
+            return False
+        hits = [l for l in lines if BAD_LOG.search(l) and not any(x in l for x in LOG_NOISE)]
+        if not hits or not cur:
+            return False
+        now = clock()
+        if self.dry_run:
+            log("[dry-run] log reports a stream failure on %s: %s" % (cur, hits[-1].strip()[-100:]))
+            return False
+        self.state.add_strike(cur, now)
+        k = len(self.state.recent_strikes(cur, now))
+        wait = min(self.cfg["penalty_seconds"] * 2 ** (k - 1), self.cfg["penalty_max_seconds"])
+        log("log reports stream failure (%d line(s)) -> node [%s] strike #%d, penalised %ds: %s" % (
+            len(hits), cur, k, wait, hits[-1].strip()[-100:]))
+        self.state.event("strike %s #%d: %s" % (cur, k, hits[-1].strip()[-90:]))
+        self.state.save()
+        return True
+
+    def release(self):
+        if not self.dry_run:
+            self.api.request("DELETE", "/proxies/" + q(self.cfg["group"]))
+            log("exit: released the pin")
+
+    def run(self, once=False):
+        for s in (signal.SIGTERM, signal.SIGINT):
+            try:
+                signal.signal(s, lambda *_: self.stop.set())
+            except (ValueError, OSError):
+                pass
+        log("agy-guardian %s started: group=%r dry_run=%s" % (VERSION, self.cfg["group"], self.dry_run))
+        next_cycle = 0.0
+        while not self.stop.is_set():
+            if clock() >= next_cycle:
+                try:
+                    self.cycle()
+                except Exception as e:  # noqa: BLE001 - a daemon must survive a bad cycle
+                    log("cycle error: %r" % (e,))
+                if once:
+                    break
+                next_cycle = clock() + (self.cfg["interval_active"] if self.active else self.cfg["interval_idle"])
+            self.stop.wait(1.5)
+            try:
+                st, g = self.api.request("GET", "/proxies/" + q(self.cfg["group"]))
+                if st == 200 and self.check_log(g.get("now")):
+                    self.cycle(probe=False)
+            except Exception as e:  # noqa: BLE001
+                log("log check error: %r" % (e,))
+        self.release()
+
+
+# --------------------------------------------------------------------------- deep-profile
+def find_mihomo_bin(explicit=None):
+    if explicit:
+        return explicit
+    if os.environ.get("AGY_MIHOMO_BIN"):
+        return os.environ["AGY_MIHOMO_BIN"]
+    if os.path.isdir("/proc"):
+        for pid in filter(str.isdigit, os.listdir("/proc")):
+            try:
+                with open("/proc/%s/cmdline" % pid, "rb") as f:
+                    argv0 = f.read().split(b"\0")[0].decode()
+                if re.search(r"(verge-)?mihomo|clash-meta", os.path.basename(argv0)):
+                    return os.readlink("/proc/%s/exe" % pid)
+            except OSError:
+                continue
+    try:
+        out = subprocess.run(["ps", "-axo", "command="], capture_output=True, text=True).stdout
+        m = re.search(r"^(.*?(?:verge-mihomo|mihomo|clash-meta))(?:\s|$)", out, re.M)
+        if m:
+            return m.group(1)
+    except OSError:
+        pass
+    for n in ("verge-mihomo", "mihomo", "clash-meta"):
+        if shutil.which(n):
+            return shutil.which(n)
+    return None
+
+
+def guess_runtime_config(cfg):
+    if cfg.get("runtime_config"):
+        return cfg["runtime_config"]
+    h = os.path.expanduser("~")
+    for d in (os.path.join(h, ".local", "share", "io.github.clash-verge-rev.clash-verge-rev"),
+              os.path.join(h, "Library", "Application Support", "io.github.clash-verge-rev.clash-verge-rev"),
+              os.path.join(os.environ.get("APPDATA", ""), "io.github.clash-verge-rev.clash-verge-rev")):
+        p = os.path.join(d, "clash-verge.yaml")
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def _free_ports(n):
+    socks = []
+    for _ in range(n):
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        socks.append(s)
+    ports = [s.getsockname()[1] for s in socks]
+    for s in socks:
+        s.close()
+    return ports
+
+
+def _tls_via(port, host, timeout=15):
+    s = socket.create_connection(("127.0.0.1", port), timeout=timeout)
+    s.sendall(("CONNECT %s:443 HTTP/1.1\r\nHost: %s:443\r\n\r\n" % (host, host)).encode())
+    first = s.recv(512).split(b"\r\n")[0]
+    if b" 200" not in first:
+        s.close()
+        raise OSError("CONNECT refused: %r" % first[:40])
+    return ssl.create_default_context().wrap_socket(s, server_hostname=host)
+
+
+def _reachable(port, host, path):
+    try:
+        ss = _tls_via(port, host)
+        ss.sendall(("GET %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n" % (path, host)).encode())
+        ok = ss.recv(64).startswith(b"HTTP/")
+        ss.close()
+        return ok
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _idle_hold(port, cap):
+    """Seconds an idle TLS connection to a Google front end survives through the node (cap = still alive)."""
+    try:
+        ss = _tls_via(port, "www.google.com")
+        ss.sendall(b"GET /generate_204 HTTP/1.1\r\nHost: www.google.com\r\nConnection: keep-alive\r\n\r\n")
+        ss.recv(4096)
+        t0 = time.time()
+        ss.settimeout(cap)
+        try:
+            ss.recv(16)
+            return round(time.time() - t0, 1), False
+        except socket.timeout:
+            return float(cap), True
+        except Exception:  # noqa: BLE001 - reset / SSL EOF all mean "cut"
+            return round(time.time() - t0, 1), False
+    except Exception:  # noqa: BLE001
+        return None, False
+
+
+def deep_profile(cfg, state, args):
+    try:
+        import yaml  # noqa: WPS433 - optional dependency
+    except ImportError:
+        sys.exit("deep-profile needs PyYAML:  python3 -m pip install --user pyyaml  (or your distro's python3-yaml)")
+    api, note = detect_controller(cfg)
+    if not api:
+        sys.exit(note)
+    g = Guardian(api, cfg, state)
+    grp, members, err = g.members()
+    if grp is None:
+        sys.exit(err)
+    cfg_path = args.rc or guess_runtime_config(cfg)
+    if not cfg_path or not os.path.exists(cfg_path):
+        sys.exit("cannot find the client's generated mihomo config; pass --config /path/to/clash-verge.yaml")
+    binp = find_mihomo_bin(args.mihomo_bin)
+    if not binp:
+        sys.exit("cannot find a mihomo binary; pass --mihomo-bin")
+    with open(cfg_path, encoding="utf8") as f:
+        live = yaml.safe_load(f)
+    defs = {p["name"]: p for p in live.get("proxies", []) if isinstance(p, dict) and "name" in p}
+    names = [n for n, _ in members if n in defs][:args.max_nodes]
+    skipped = [n for n, _ in members if n not in defs]
+    if not names:
+        sys.exit("none of the group's nodes are defined under 'proxies:' in %s (provider-only nodes are not supported)" % cfg_path)
+    dns_live = (live.get("dns") or {})
+    boot = [x for x in (dns_live.get("default-nameserver") or []) if str(x).startswith("https://")]
+    resolvers = boot or ["https://1.1.1.1/dns-query", "https://223.5.5.5/dns-query"]
+
+    tmp = tempfile.mkdtemp(prefix="agy-deep-")
+    os.chmod(tmp, 0o700)
+    proc = None
+    try:
+        for geo in ("Country.mmdb", "geoip.dat", "geosite.dat"):
+            src = os.path.join(os.path.dirname(cfg_path), geo)
+            if os.path.exists(src):
+                try:
+                    os.symlink(src, os.path.join(tmp, geo))
+                except OSError:
+                    pass
+        ports = _free_ports(len(names))
+        conf = {"allow-lan": False, "mode": "global", "log-level": "warning", "ipv6": False,
+                "proxies": [defs[n] for n in names],
+                "dns": {"enable": True, "ipv6": False, "default-nameserver": resolvers, "nameserver": resolvers},
+                "rules": ["MATCH,DIRECT"],
+                "listeners": [{"name": "l%d" % i, "type": "mixed", "listen": "127.0.0.1", "port": p, "proxy": n}
+                              for i, (n, p) in enumerate(zip(names, ports))]}
+        cpath = os.path.join(tmp, "config.yaml")
+        with open(cpath, "w", encoding="utf8") as f:
+            yaml.safe_dump(conf, f, allow_unicode=True)
+        os.chmod(cpath, 0o600)
+        proc = subprocess.Popen([binp, "-d", tmp, "-f", cpath], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        for _ in range(40):
+            try:
+                socket.create_connection(("127.0.0.1", ports[0]), timeout=0.5).close()
+                break
+            except OSError:
+                if proc.poll() is not None:
+                    sys.exit("isolated mihomo exited: %s" % proc.stderr.read().decode(errors="ignore")[-300:])
+                time.sleep(0.25)
+        print("probing %d node(s) through an isolated mihomo (idle cap %ds) ..." % (len(names), args.cap), flush=True)
+        results = {}
+
+        def work(i):
+            n, p = names[i], ports[i]
+            a = _reachable(p, "www.googleapis.com", "/oauth2/v3/tokeninfo")
+            b = _reachable(p, "daily-cloudcode-pa.googleapis.com", "/")
+            if not (a and b):
+                results[n] = (a, b, None, False)
+                return
+            s, capped = _idle_hold(p, args.cap)
+            if s is None:                                   # the connection itself failed once: retry before giving up
+                s, capped = _idle_hold(p, args.cap)
+            results[n] = (a, b, s, capped)
+
+        with ThreadPoolExecutor(max_workers=len(names)) as ex:
+            list(ex.map(work, range(len(names))))
+    finally:
+        if proc and proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    print("%-34s %-10s %-6s %-9s %s" % ("node", "type", "auth", "inference", "idle-survival"))
+    types = dict(members)
+    for n in names:
+        a, b, s, capped = results.get(n, (False, False, None, False))
+        if s is not None:
+            state.idle[n] = {"s": s, "cap": capped, "ts": int(time.time())}
+        verdict = "-" if s is None else ("%.0fs%s -> %s" % (s, "+" if capped else "", "GOOD" if s >= IDLE_PASS else ("CUTS IDLE STREAMS" if s < IDLE_FAIL else "borderline")))
+        print("%-34s %-10s %-6s %-9s %s" % (n[:34], types.get(n, "?")[:10], "ok" if a else "FAIL", "ok" if b else "FAIL", verdict))
+    for n in list(state.idle):                 # forget nodes that no longer exist (subscription changed)
+        if n not in defs:
+            del state.idle[n]
+    state.save()
+    if skipped:
+        print("skipped (not defined under 'proxies:'): %d node(s)" % len(skipped))
+    print("saved to %s" % state.path)
+
+
+# --------------------------------------------------------------------------- CLI
+def cmd_status(api, cfg, state):
+    g = Guardian(api, cfg, state)
+    grp, members, err = g.members()
+    if grp is None:
+        sys.exit(err)
+    now = clock()
+    print("group=%s now=%s pinned=%s" % (cfg["group"], grp.get("now"), grp.get("fixed") or "-"))
+    print("%-34s %-10s %-5s %-10s %s" % ("node", "type", "tier", "strikes24h", "idle-survival"))
+    for n, t in members[:60]:
+        idle = state.idle.get(n)
+        print("%-34s %-10s %-5s %-10s %s" % (n[:34], t[:10], g.tier(n, now), len(state.recent_strikes(n, now)),
+                                             ("%.0fs%s" % (idle["s"], "+" if idle.get("cap") else "")) if idle else "-"))
+    print("\nrecent events:")
+    for e in state.events[-10:]:
+        print("  " + e)
+
+
+def cmd_profile(api, cfg, state):
+    g = Guardian(api, cfg, state)
+    grp, members, err = g.members()
+    if grp is None:
+        sys.exit(err)
+    names = [n for n, _ in members]
+    res = {n: [] for n in names}
+    for _ in range(3):
+        with ThreadPoolExecutor(max_workers=min(8, len(names) or 1)) as ex:
+            for n, r in zip(names, ex.map(g.probe_node, names)):
+                res[n].append(r)
+    print("%-34s %-10s %s" % ("node", "type", "auth/inference latency over 3 rounds (ms, X = failed)"))
+    types = dict(members)
+    for n in names:
+        print("%-34s %-10s %s" % (n[:34], types[n][:10], "  ".join(
+            "/".join(("%d" % x) if x else "X" for x in r) for r in res[n])))
+
+
+def main():
+    p = argparse.ArgumentParser(prog="agy-guardian", description=__doc__.split("\n\n")[0])
+    p.add_argument("command", nargs="?", default="run", choices=["run", "status", "profile", "deep-profile", "release"])
+    p.add_argument("--config", help="path of the guardian config.json (default: per-OS config dir)")
+    p.add_argument("--once", action="store_true", help="run one cycle and exit")
+    p.add_argument("--dry-run", action="store_true", help="probe and print decisions, change nothing")
+    p.add_argument("--verbose", action="store_true")
+    p.add_argument("--inject-fail", default="", help="testing: comma-separated node names forced to fail probes")
+    p.add_argument("--cap", type=int, default=165, help="deep-profile: idle-hold cap in seconds")
+    p.add_argument("--max-nodes", type=int, default=40, help="deep-profile: max nodes to test")
+    p.add_argument("--mihomo-bin", help="deep-profile: path of the mihomo binary")
+    p.add_argument("--runtime-config", dest="rc", help="deep-profile: the client's generated mihomo config")
+    a = p.parse_args()
+
+    cfg = load_config(a.config)
+    _, sdir = app_dirs()
+    state = State(os.path.join(sdir, "state.json"))
+    if a.command == "deep-profile":
+        return deep_profile(cfg, state, a)
+    api, note = detect_controller(cfg)
+    if not api:
+        sys.exit(note)
+    if a.command == "status":
+        return cmd_status(api, cfg, state)
+    if a.command == "profile":
+        return cmd_profile(api, cfg, state)
+    if a.command == "release":
+        api.request("DELETE", "/proxies/" + q(cfg["group"]))
+        print("released")
+        return
+    Guardian(api, cfg, state, a.dry_run, [x for x in a.inject_fail.split(",") if x], a.verbose).run(a.once)
+
+
+if __name__ == "__main__":
+    main()

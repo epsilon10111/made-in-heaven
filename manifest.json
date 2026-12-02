@@ -1,0 +1,207 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "name": "made-in-heaven",
+  "version": "1.0.0",
+  "description": "Agent-first, modular Antigravity environment enhancement kit: performance MCPs, curated skills, desktop UX upgrades, and opt-in proxy stability.",
+  "license": "MIT",
+  "targetPaths": {
+    "linux": "~/.gemini/config/plugins",
+    "macos": "~/.gemini/config/plugins",
+    "windows": "%USERPROFILE%\\.gemini\\config\\plugins"
+  },
+  "bundledPluginNamespace": "made-in-heaven-skills",
+  "categories": [
+    {
+      "id": "performance",
+      "title": "Performance & Latency",
+      "titleZh": "提速与配额优化"
+    },
+    {
+      "id": "skills",
+      "title": "Curated Skills",
+      "titleZh": "精选专业 Skills"
+    },
+    {
+      "id": "desktop-ux",
+      "title": "Desktop UX Enhancements",
+      "titleZh": "桌面端体验增强"
+    },
+    {
+      "id": "network",
+      "title": "Network Stability",
+      "titleZh": "网络稳定性"
+    }
+  ],
+  "modules": [
+    {
+      "id": "agy-fast",
+      "name": "agy-fast",
+      "category": "performance",
+      "sourceType": "upstream",
+      "recommended": true,
+      "summary": "Zero-dependency local MCP plugin with 5 batched tools (batch_search, apply_edits, read_slices, quick_outline, run_checks) + SessionStart snapshot hook to cut latency and token quota.",
+      "summaryZh": "零依赖本地提速 MCP 插件（5 个批处理工具 + SessionStart 工作区快照 Hook），显著降低延迟与 Token 消耗。",
+      "upstream": {
+        "repository": "https://github.com/INK-Q/agy-fast",
+        "license": "MIT",
+        "author": "inkwhite (INK-Q)"
+      },
+      "guide": "modules/upstream/agy-fast.md",
+      "platforms": ["linux", "macos", "windows"],
+      "prerequisites": ["node>=20"],
+      "invasiveness": "none",
+      "restartPolicy": "new-session",
+      "installTarget": "<PLUGINS_DIR>/agy-fast",
+      "installCommands": {
+        "universal": "npx -y agy-fast install",
+        "unix": "curl -fsSL https://raw.githubusercontent.com/INK-Q/agy-fast/main/install.sh | sh",
+        "windows": "irm https://raw.githubusercontent.com/INK-Q/agy-fast/main/install.ps1 | iex"
+      },
+      "verifyChecks": [
+        "Confirm <PLUGINS_DIR>/agy-fast/plugin.json exists and is valid JSON",
+        "If agy CLI is installed: agy plugin validate --strict <PLUGINS_DIR>/agy-fast"
+      ],
+      "uninstall": "npx -y agy-fast uninstall (or remove <PLUGINS_DIR>/agy-fast)"
+    },
+    {
+      "id": "literature-review",
+      "name": "literature-review",
+      "category": "skills",
+      "sourceType": "bundled",
+      "recommended": true,
+      "summary": "Source-faithful offline HTML literature review generator with inline green citations, per-claim evidence sidebar, zoomable original figures, and line-by-line manuscript alignment.",
+      "summaryZh": "忠实于原文的离线 HTML 文献汇报生成器（Python 3.10+ 零外部依赖），支持绿色正文引用、逐处证据侧栏、原图放大与底稿逐行高亮对照。",
+      "sourcePath": "modules/skills/literature-review",
+      "license": "MIT",
+      "platforms": ["linux", "macos", "windows"],
+      "prerequisites": ["python>=3.10"],
+      "invasiveness": "none",
+      "restartPolicy": "new-session",
+      "installTarget": "<PLUGINS_DIR>/made-in-heaven-skills/skills/literature-review",
+      "verifyChecks": [
+        "Confirm <PLUGINS_DIR>/made-in-heaven-skills/plugin.json exists and is valid JSON",
+        "Run: python3 <PLUGINS_DIR>/made-in-heaven-skills/skills/literature-review/scripts/self_check.py (use python on Windows)"
+      ],
+      "uninstall": "Remove <PLUGINS_DIR>/made-in-heaven-skills/skills/literature-review (or disable made-in-heaven-skills in Antigravity UI)"
+    },
+    {
+      "id": "apple-design",
+      "name": "apple-design",
+      "category": "skills",
+      "sourceType": "bundled",
+      "recommended": true,
+      "summary": "Apple WWDC fluid interface, interruptible spring physics, velocity handoff, translucent depth, accessibility, and optical typography guidelines translated for the web.",
+      "summaryZh": "Apple WWDC 流体交互与物理动效设计规范（弹簧阻尼/响应参数、速度交接、动量投射、无障碍降级与光学字距排版），保留原 MIT 证书与上游出处。",
+      "sourcePath": "modules/skills/apple-design",
+      "upstream": {
+        "repository": "https://github.com/emilkowalski/skills",
+        "originalPath": "skills/apple-design/SKILL.md",
+        "license": "MIT",
+        "author": "Emil Kowalski"
+      },
+      "platforms": ["linux", "macos", "windows"],
+      "prerequisites": [],
+      "invasiveness": "none",
+      "restartPolicy": "new-session",
+      "installTarget": "<PLUGINS_DIR>/made-in-heaven-skills/skills/apple-design",
+      "verifyChecks": [
+        "Confirm SKILL.md, LICENSE, and UPSTREAM.md exist inside <PLUGINS_DIR>/made-in-heaven-skills/skills/apple-design"
+      ],
+      "uninstall": "Remove <PLUGINS_DIR>/made-in-heaven-skills/skills/apple-design (or disable made-in-heaven-skills in Antigravity UI)"
+    },
+    {
+      "id": "visual-explainer",
+      "name": "visual-explainer",
+      "category": "skills",
+      "sourceType": "upstream",
+      "recommended": true,
+      "summary": "Generate self-contained HTML visual explanations for system architectures, code diffs, plans, comparison matrices, slide decks, and animated explainers.",
+      "summaryZh": "自包含 HTML 视觉图解生成器，适用于架构图、Diff/Plan 评审、对比矩阵、幻灯片与交互式动画解说。",
+      "upstream": {
+        "repository": "https://github.com/nicobailon/visual-explainer",
+        "license": "MIT",
+        "author": "nicobailon"
+      },
+      "guide": "modules/upstream/visual-explainer.md",
+      "platforms": ["linux", "macos", "windows"],
+      "prerequisites": ["git", "node>=20"],
+      "invasiveness": "none",
+      "restartPolicy": "new-session",
+      "installTarget": "<PLUGINS_DIR>/visual-explainer",
+      "installCommands": {
+        "agyCli": "agy plugin install https://github.com/nicobailon/visual-explainer",
+        "manualGuide": "modules/upstream/visual-explainer.md"
+      },
+      "verifyChecks": [
+        "Confirm <PLUGINS_DIR>/visual-explainer/plugin.json and SKILL.md exist"
+      ],
+      "uninstall": "Remove <PLUGINS_DIR>/visual-explainer (or disable visual-explainer in Antigravity UI)"
+    },
+    {
+      "id": "antigravity-context-viewer",
+      "name": "antigravity-context-viewer",
+      "category": "desktop-ux",
+      "sourceType": "upstream",
+      "recommended": false,
+      "summary": "Desktop client context window meter, model quota ring, token speed/history heatmap, and optional Simplified Chinese UI localization.",
+      "summaryZh": "Antigravity 桌面端上下文窗口监控、模型额度圆环、生成速度、活跃热力图与可选简体中文界面汉化增强工具。",
+      "upstream": {
+        "repository": "https://github.com/elviscjn-cjn/antigravity-context-viewer",
+        "license": "MIT",
+        "author": "elviscjn-cjn"
+      },
+      "guide": "modules/upstream/antigravity-context-viewer.md",
+      "platforms": ["linux", "macos", "windows"],
+      "prerequisites": ["git", "node>=22.4.0"],
+      "invasiveness": "desktop-ui-patch-or-cdp",
+      "warning": "Modifies Antigravity Desktop app.asar in install mode (macOS should prefer patchless `node cli.js watch`). Never kill the host Antigravity app from inside an active session; ask the user to restart manually.",
+      "restartPolicy": "manual-app-restart",
+      "installTarget": "~/.local/share/antigravity-context-viewer (or %USERPROFILE%\\.antigravity-tools\\antigravity-context-viewer)",
+      "verifyChecks": [
+        "Run `node cli.js check` before install",
+        "Run `node cli.js status` after manual desktop restart (or while `watch` is active)"
+      ],
+      "uninstall": "Run `node cli.js restore` (ASAR mode) or `node cli.js stop-watch` (watch mode)"
+    },
+    {
+      "id": "agy-net-guardian",
+      "name": "agy-net-guardian",
+      "category": "network",
+      "sourceType": "bundled",
+      "recommended": false,
+      "recommendedWhen": "language_server.log shows 'stream reading error: unexpected EOF' / 'userinfo … EOF', or the user reports 'Agent execution terminated due to error' behind a proxy. Diagnose first: docs/network-debugging-playbook.md",
+      "summary": "Antigravity-only egress guardian for mihomo-based proxy clients (Clash Verge Rev automated): a dedicated proxy group over all subscription nodes plus a guardian that probes the real auth + inference endpoints, learns from language_server.log, measures idle-stream survival, and fails over within seconds. Subscription-agnostic; stores no node names or credentials.",
+      "summaryZh": "面向 Antigravity 的代理线路守护（mihomo 系客户端，Clash Verge Rev 全自动）：专用代理组覆盖订阅内全部节点，守护进程用真实认证/推理端点探测、读取 language_server 日志、实测空闲连接存活并秒级故障切换。与订阅无关，不保存节点名或任何凭据。",
+      "sourcePath": "modules/network/agy-net-guardian",
+      "guide": "modules/network/agy-net-guardian/GUIDE.md",
+      "playbook": "docs/network-debugging-playbook.md",
+      "license": "MIT",
+      "platforms": ["linux"],
+      "experimentalPlatforms": ["macos", "windows"],
+      "prerequisites": [
+        "python>=3.8",
+        "mihomo-based proxy client with external controller enabled (Clash Verge Rev for full automation)",
+        "pyyaml (only for `agy-guardian deep-profile`)"
+      ],
+      "invasiveness": "proxy-config-and-user-service",
+      "requiresExplicitConsent": true,
+      "warning": "Edits the proxy client's global Merge.yaml (backed up), hot-reloads the proxy core, and installs a systemd user service. Always run the read-only plan first and get the user's consent. Never print or commit subscription URLs or node credentials; run tools/check-no-secrets.py before publishing anything derived from this setup.",
+      "restartPolicy": "none",
+      "installTarget": "~/.local/bin/agy-guardian + ~/.config/systemd/user/agy-guardian.service + managed block in Clash Verge global Merge.yaml",
+      "installCommands": {
+        "plan": "python3 modules/network/agy-net-guardian/install.py",
+        "apply": "python3 modules/network/agy-net-guardian/install.py --apply",
+        "measure": "agy-guardian deep-profile"
+      },
+      "verifyChecks": [
+        "Run: agy-guardian status (nodes listed, one pinned and healthy)",
+        "Confirm Antigravity's language_server connections end in `Antigravity > <node>` (mihomo /connections)",
+        "Failover drill: agy-guardian run --once --dry-run -v --inject-fail <current-node> prints a different target",
+        "After a multi-minute agent task, `stream reading error` count in language_server.log did not grow"
+      ],
+      "selfTest": "python3 -m unittest discover -s modules/network/agy-net-guardian/tests",
+      "secretScan": "python3 tools/check-no-secrets.py",
+      "uninstall": "python3 modules/network/agy-net-guardian/install.py --uninstall --apply  (--purge also deletes local config/state)"
+    }
+  ]
+}

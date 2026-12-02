@@ -1,0 +1,36 @@
+# OS & editor junk
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+*~
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-error.log*
+
+# Local runtime & private overrides
+*.local.md
+.env
+.env.*
+tmp/
+dist-tmp/
+
+# Proxy material must never be committed (see tools/check-no-secrets.py)
+config.json
+state.json
+*.mih-backup-*
+clash-verge*.yaml
+profiles.yaml
+Merge.yaml
+*.pem
+*.key

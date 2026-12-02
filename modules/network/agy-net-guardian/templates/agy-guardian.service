@@ -1,0 +1,14 @@
+[Unit]
+Description=Antigravity proxy guardian (manages only the Antigravity group in mihomo)
+After=network-online.target
+
+[Service]
+ExecStart={{PYTHON}} -I {{BIN}} run
+Restart=always
+RestartSec=3
+# The guardian releases its pin on SIGTERM, handing control back to the proxy client's own fallback logic.
+KillSignal=SIGTERM
+TimeoutStopSec=15
+
+[Install]
+WantedBy=default.target

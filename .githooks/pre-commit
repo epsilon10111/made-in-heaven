@@ -1,0 +1,5 @@
+#!/bin/sh
+# Blocks a commit when proxy credentials, subscription links or personal paths are present.
+# Enable once per clone:  git config core.hooksPath .githooks
+root="$(git rev-parse --show-toplevel)" || exit 1
+exec python3 -I "$root/tools/check-no-secrets.py"

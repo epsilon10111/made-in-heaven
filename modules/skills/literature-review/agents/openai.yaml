@@ -1,0 +1,4 @@
+interface:
+  display_name: "Literature Review"
+  short_description: "生成忠实于原文、带逐处引用侧栏和原始图表的离线 HTML 文献汇报"
+  default_prompt: "使用 $literature-review，把这份文档制作成带逐处证据侧栏的 HTML 文献汇报，保留原文的决策、评价和 idea。"

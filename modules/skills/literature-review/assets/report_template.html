@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="文献汇报：完整保留原文，逐处展开原文摘录、图表与来源。">
+<meta name="color-scheme" content="light">
+<title>__TITLE__</title>
+<style>
+:root{--paper:#f6f5ef;--white:#fffef9;--ink:#233c38;--muted:#697771;--line:#d8ded4;--green:#247565;--lime:#d8ec8e;--amber:#96622b;--rail:216px;--serif:Georgia,"Noto Serif CJK SC","Source Han Serif SC",serif}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:28px}body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.95 "Noto Sans CJK SC","Microsoft YaHei",system-ui,sans-serif}button,input{font:inherit}button,a{touch-action:manipulation}button{cursor:pointer}button:disabled{cursor:default}a{color:var(--green);text-underline-offset:4px}a:hover{color:#12483c}button:focus-visible,a:focus-visible,summary:focus-visible,[tabindex]:focus-visible,input:focus-visible{outline:3px solid #b48233;outline-offset:4px}button{color:inherit}.skip{position:absolute;left:12px;top:-100px;z-index:10;background:var(--lime);padding:8px 14px}.skip:focus{top:12px}
+.rail{position:fixed;inset:0 auto 0 0;width:var(--rail);background:#213c36;color:#eaf1e5;padding:34px 26px;display:flex;flex-direction:column;z-index:2}.brand{font:46px/.95 var(--serif);letter-spacing:-2px}.brand span{color:var(--lime)}.brand-sub{font-size:9px;letter-spacing:2.7px;margin-top:15px;color:#b2c6bb}.rail-rule{height:1px;background:#4c6259;margin:30px 0}.rail small{font-size:11px;color:#a8bdb1}.rail nav{display:grid;gap:8px;margin-top:20px;overflow:auto;min-height:0}.rail nav a{display:flex;gap:14px;color:#c4d4c8;text-decoration:none;font-size:13px;padding:9px 10px;border-radius:4px}.rail nav a span{font:12px/26px monospace;color:#91ac9c}.rail nav a:hover,.rail nav a.active{background:#3b5143;color:white}.rail nav a.active span{color:var(--lime)}.rail-bottom{margin-top:auto;padding-top:30px;font-size:11px;color:#9eb4a6}.rail-bottom strong{display:block;color:var(--lime);font-size:12px;font-weight:500;margin-bottom:8px}.progress-track{height:2px;background:#4c6259;margin:20px 0 13px}.progress-fill{width:0;height:100%;background:var(--lime)}
+.workspace{margin-left:var(--rail);max-width:1540px;padding:0 58px 65px}.topbar{height:87px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:15px;font-size:11px;letter-spacing:.6px}.topbar span{color:var(--muted)}.top-actions{display:flex;gap:8px}.quiet{border:1px solid var(--line);background:transparent;border-radius:4px;padding:6px 13px;font-size:12px}.quiet:hover{background:#e8eddf}.eyebrow{font-size:10px;letter-spacing:2px;font-weight:600;color:var(--green);text-transform:uppercase}.hero{padding:58px 0 38px;display:grid;grid-template-columns:1.25fr .75fr;gap:42px;align-items:center}.hero h1{font-size:clamp(32px,3.2vw,50px);line-height:1.4;letter-spacing:-1.8px;font-weight:600;margin:16px 0 22px}.hero h1 em{font-style:normal;color:var(--green)}.hero-intro{font-size:14px;color:var(--muted);max-width:560px;line-height:1.9}.hero-meta{display:flex;flex-wrap:wrap;gap:16px;margin-top:24px;font-size:11px;color:var(--muted)}.hero-meta span{border-bottom:1px solid #b8c6b3;padding-bottom:6px}.hero-art{position:relative;padding:30px 24px 24px;background:#e9eddf;border:1px solid #d6ddce;border-radius:6px}.hero-art .visual-title{font-size:10px;letter-spacing:1.2px;color:var(--muted);display:flex;justify-content:space-between}.loop{display:grid;gap:16px;margin:25px 0 20px;position:relative}.loop:before{content:"";position:absolute;left:16px;top:20px;bottom:20px;width:1px;background:#8ca58c}.loop-step{display:flex;align-items:center;gap:14px;position:relative}.loop-step b{display:grid;place-items:center;width:33px;height:33px;border:1px solid #8da58c;border-radius:50%;background:#e9eddf;font:14px var(--serif)}.loop-step strong{font-size:14px;font-weight:550}.loop-step small{display:block;font-size:11px;color:var(--muted);margin-top:1px}.loop-next{border-top:1px dashed #acbca6;padding-top:15px;font-size:11px;display:flex;justify-content:space-between;gap:9px}.loop-next span{color:var(--green)}.loop-next b{font-weight:500;color:var(--muted)}
+.decision-banner{display:grid;grid-template-columns:1fr auto;align-items:center;gap:20px;background:var(--ink);color:#f5f5df;padding:23px 28px;border-radius:5px;margin:0 0 28px}.decision-banner .eyebrow{color:var(--lime);letter-spacing:1px;font-size:10px}.decision-banner p{font-size:23px;line-height:1.5;margin:7px 0 0;letter-spacing:-.4px}.decision-banner a{color:var(--lime);font-size:12px;white-space:nowrap}.reading-guide{display:flex;gap:12px;align-items:center;padding:0 0 30px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}.guide-mark{border:1px solid #9cb5a6;padding:1px 7px;color:var(--green);border-radius:3px}.guide-tag{margin-left:auto;white-space:nowrap}
+#document{max-width:1100px}#document>p{font-size:12px;color:var(--muted);margin:11px 0}#document>p:first-child{margin-top:25px}.doc-section{padding:44px 0 46px;border-bottom:1px solid var(--line)}.section-top{display:flex;align-items:center;gap:12px;margin-bottom:13px}h2{font-size:27px;font-weight:550;line-height:1.5;letter-spacing:-.6px;margin:0 0 26px}h3{font-size:19px;line-height:1.7;font-weight:600;margin:30px 0 17px}.doc-section p{margin:16px 0;position:relative}.doc-section blockquote{font:600 22px/1.9 var(--serif);letter-spacing:.2px;border-left:3px solid var(--green);padding:7px 0 7px 24px;margin:27px 0}.doc-section ul,.doc-section ol{padding-left:23px;margin:15px 0 22px}.doc-section li{padding-left:4px;margin:10px 0}.doc-section strong{font-weight:600}.definition{background:#e8eddf;padding:19px 23px;border-radius:4px}.judgment{font-size:18px;margin-top:30px!important;border-top:1px solid var(--line);padding-top:24px}.judgment:first-of-type{border:0;padding-top:0}.subsection{margin-top:24px}.cite{display:inline;background:transparent;border:0;border-bottom:1px dotted #6b9d88;padding:0;color:#1d7860;font-size:inherit;line-height:inherit;vertical-align:baseline;text-align:inherit;word-break:normal}.cite:hover{color:#0d4e39;background:#e3ecce}.cite sup{font:9px/1 monospace;vertical-align:super;padding-left:3px;white-space:nowrap}.trace{border:0;background:transparent;color:#667d6e;font:10px/1.4 monospace;padding:3px 5px;margin-left:8px;opacity:.2;white-space:nowrap;vertical-align:middle}.trace:hover,.trace:focus-visible,[data-fragment]:hover>.trace{opacity:1;background:#e6ebdd}.section-top>.trace{opacity:.6;margin-left:auto}.note-link{font-size:10px;color:var(--amber);border:1px solid #d8c8a7;border-radius:3px;background:#f5efe3;padding:1px 7px;white-space:nowrap;margin-left:9px;vertical-align:middle}.local-link{border:0;padding:0;background:transparent;color:var(--green);text-decoration:underline;text-underline-offset:3px}.table-wrap{overflow-x:auto;margin:23px 0 28px;border:1px solid var(--line);border-radius:4px;background:var(--white)}table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.85;min-width:630px}th,td{padding:16px 18px;vertical-align:top;border-bottom:1px solid var(--line);text-align:left}th{font-size:11px;background:#e9eddf;color:#516853;font-weight:600}tr:last-child td{border-bottom:0}td:first-child{font-weight:550;min-width:120px}td .trace{margin-left:4px}.direction{border:1px solid var(--line);background:var(--white);padding:26px 30px;margin:24px 0;border-radius:5px;scroll-margin-top:24px}.direction h3{font-size:21px;margin:0 0 22px}.direction.recommended{border-top:4px solid var(--green)}.direction:not(.recommended){border-top:3px solid #b4c4ad}.direction p:last-child{font-size:13px;border-top:1px dashed var(--line);padding-top:16px;margin-bottom:0}.direction .table-wrap{margin:18px 0}.direction th,.direction td{padding:12px 13px}.direction table{font-size:12px;min-width:580px}code{font:12px/1.6 ui-monospace,monospace;overflow-wrap:anywhere}
+.references{padding:44px 0}.reference-head{display:flex;justify-content:space-between;gap:18px;align-items:center;margin-bottom:24px}.reference-head h2{margin:0}.reference-head input{width:230px;max-width:100%;border:1px solid var(--line);background:var(--white);padding:8px 11px;font-size:12px;border-radius:4px}.reference-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 26px}.ref-entry{display:grid;grid-template-columns:28px 1fr;gap:8px;border:0;border-bottom:1px solid var(--line);background:transparent;padding:16px 0;text-align:left}.ref-entry:hover{background:#edf0e4}.ref-entry>span{font:12px/2 monospace;color:#7b927f}.ref-entry strong{display:block;font-size:14px;font-weight:550}.ref-entry small{color:var(--muted);display:block;font-size:11px;line-height:1.7;margin-top:5px}.ref-entry[hidden]{display:none}.empty{color:var(--muted);font-size:13px}.audit-notes{border:1px solid #d6ccae;background:#f5f0e3;border-radius:4px;padding:17px 21px;margin-top:25px}.audit-notes summary{cursor:pointer;color:#765b32;font-size:12px}.audit-notes ul{font-size:12px;padding-left:18px}.audit-notes li{margin:14px 0}.audit-notes button{margin-left:6px}.footer{border-top:1px solid var(--line);padding:25px 0 0;display:flex;justify-content:space-between;gap:18px;font-size:11px;color:var(--muted)}
+body{overflow-wrap:anywhere}.hero>div{min-width:0}.top-actions{flex-shrink:0}.rail>div:first-child{flex-shrink:0}
+dialog{color:var(--ink);background:var(--white);border:0;padding:0}dialog::backdrop{background:rgba(17,36,28,.2)}dialog.drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(584px,93vw);height:100dvh;max-height:100dvh;max-width:none;box-shadow:-12px 0 50px #223b3322}.drawer[open]{display:flex;flex-direction:column}.drawer-head{padding:20px 25px 15px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:15px;flex:0 0 auto}.drawer-head .eyebrow{font-size:10px}.close{width:34px;height:34px;display:grid;place-items:center;font:24px/1 system-ui;border:1px solid var(--line);border-radius:50%;background:transparent}.close:hover{background:#e8eddf}.drawer-scroll{padding:22px 26px 40px;overflow:auto;overscroll-behavior:contain;flex:1;min-height:0}.drawer-title{font-size:27px;line-height:1.4;margin:4px 0 12px;letter-spacing:-.6px;overflow-wrap:anywhere}.source-full-title{font-size:12px;line-height:1.8;color:var(--muted);margin:0 0 15px}.source-status{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:23px}.source-status span{font-size:10px;border:1px solid var(--line);border-radius:3px;padding:2px 6px;color:#526b59}.context-box{border-left:2px solid #87a278;background:#eff2e6;padding:13px 15px;margin:20px 0;font-size:12px;line-height:1.9}.context-box .eyebrow{font-size:9px;margin-bottom:7px}.context-box p{margin:0}.evidence-select{display:flex;flex-wrap:wrap;gap:7px;margin:22px 0}.evidence-select button{border:1px solid var(--line);background:transparent;border-radius:4px;padding:5px 9px;font-size:11px}.evidence-select button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#f4f5e5}.evidence-content h3{font-size:19px;margin:23px 0 12px}.evidence-content>p{font-size:13px;line-height:1.95;margin:11px 0}.evidence-locator{font-size:11px!important;color:var(--green);border-bottom:1px solid var(--line);padding-bottom:12px}.quote-box{border-top:1px solid var(--line);padding-top:20px;margin-top:24px}.quote-box blockquote{font:18px/1.6 var(--serif);margin:9px 0 12px;color:#314936}.quote-box .locator{font-size:10px;color:var(--muted)}figure{margin:20px 0}figure .image-button{border:1px solid var(--line);border-radius:4px;background:white;padding:10px;display:block;width:100%}figure img{display:block;width:100%;height:auto}figcaption{font-size:10px;line-height:1.7;margin-top:9px;color:var(--muted)}.source-note{padding:13px 15px;background:#f2ede1;border-left:2px solid #b29a67;font-size:12px;margin:22px 0}.source-links{display:flex;gap:9px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:20px;margin-top:20px}.source-links a{border:1px solid #9fb59f;padding:6px 11px;border-radius:4px;font-size:11px;text-decoration:none}.source-links a:hover{background:#eaf0dc}.raw-lines{font:12px/1.8 ui-monospace,"Noto Sans CJK SC",monospace;white-space:pre-wrap;overflow-wrap:anywhere}.raw-line{display:block;padding:4px 7px 4px 44px;position:relative;min-height:26px}.raw-line:before{content:attr(data-line);position:absolute;left:0;width:32px;color:#8a9c8a;text-align:right}.raw-line.selected{background:#e5efc8;border-left:2px solid var(--green)}.original-notice{font-size:12px;color:var(--muted);margin-bottom:20px}.local-pre{font:12px/1.9 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}.lightbox{width:96vw;max-width:1800px;height:92dvh;max-height:92dvh;border-radius:5px}.lightbox[open]{display:flex;flex-direction:column}.lightbox::backdrop{background:#142d27db}.lightbox .drawer-head{padding:12px 20px}.image-scroll{flex:1;overflow:auto;padding:20px;min-height:0;overscroll-behavior:contain}.image-scroll img{display:block;max-width:100%;height:auto;margin:auto}.image-scroll.zoomed img{max-width:none;width:auto}.lightbox-title{font-size:12px;line-height:1.6;margin-right:auto}.zoom-toggle{white-space:nowrap}.mobile-title{display:none}
+@media(min-width:1700px){.workspace{padding-left:85px;padding-right:85px}.hero{padding-top:75px;gap:80px}.hero h1{font-size:52px}}
+@media(max-width:1180px){:root{--rail:180px}.rail{padding:29px 20px}.workspace{padding:0 32px 45px}.hero{gap:24px;grid-template-columns:1.1fr .9fr}.hero h1{font-size:34px}.hero-art{padding:23px 19px}.decision-banner p{font-size:20px}.direction{padding:22px}.topbar{height:74px}h2{font-size:24px}}
+@media(max-width:880px){:root{--rail:0px}.rail{position:sticky;top:0;width:100%;height:auto;padding:11px 20px;flex-direction:row;align-items:center;gap:18px}.brand{font-size:26px;letter-spacing:-1px}.brand-sub,.rail-rule,.rail>small,.rail-bottom{display:none}.rail nav{display:flex;margin:0 0 0 auto;gap:2px;min-width:0;overflow-x:auto}.rail nav a{padding:5px 7px;font-size:11px;flex-shrink:0}.rail nav a span{display:none}.workspace{padding:0 24px 40px}.topbar{height:65px}.hero{padding-top:34px;gap:30px}.hero h1{font-size:34px}.hero-art{padding:20px}.hero-meta{gap:12px}.doc-section{scroll-margin-top:65px}.reference-grid{gap:0 20px}}
+@media(max-width:600px){body{font-size:14px}.rail{padding:10px 14px;gap:10px}.rail nav a{font-size:10px;padding:5px 6px}.workspace{padding:0 18px 30px}.topbar>span{font-size:10px}.top-actions{gap:5px}.quiet{padding:5px 8px;font-size:10px}.top-actions .print-button{display:none}.hero{grid-template-columns:1fr;padding:30px 0 25px;gap:23px}.hero h1{font-size:34px;line-height:1.4;margin:12px 0 19px}.hero-intro{font-size:13px}.hero-art{padding:18px 20px}.loop{display:flex;justify-content:space-between;gap:9px;margin:20px 0}.loop:before{display:none}.loop-step{display:block;text-align:left}.loop-step b{margin-bottom:10px}.loop-step strong{font-size:12px}.loop-step small{font-size:10px}.loop-next{font-size:10px}.hero-meta{font-size:10px}.decision-banner{padding:20px;display:block}.decision-banner p{font-size:20px;margin-bottom:10px}.reading-guide{font-size:11px;align-items:flex-start}.guide-tag{display:none}.doc-section{padding:31px 0}h2{font-size:23px}h3{font-size:18px}.doc-section blockquote{font-size:19px;padding-left:18px}.judgment{font-size:17px}.trace{opacity:.45;font-size:9px}.direction{padding:18px 16px;margin:20px 0}.direction h3{font-size:19px}.direction table{min-width:550px}.reference-head{display:block}.reference-head input{width:100%;margin-top:15px}.reference-grid{grid-template-columns:1fr}.footer{display:block}.footer>span{display:block;margin-bottom:8px}.drawer-scroll{padding:20px 19px 35px}.drawer-head{padding:16px 19px}.drawer-title{font-size:24px}.source-full-title{font-size:11px}dialog.drawer{width:96vw}.lightbox{width:96vw}.lightbox .drawer-head{gap:7px;padding:10px}.lightbox-title{font-size:10px}.lightbox .quiet{font-size:10px}.image-scroll{padding:10px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media print{body{background:white;font-size:10pt;line-height:1.8}.rail,.top-actions,.reading-guide,.hero-art,.trace,.note-link,.reference-head input,dialog{display:none!important}.workspace{margin:0;padding:0;max-width:none}.topbar{height:auto;padding:0 0 10px}.hero{display:block;padding:20px 0}.hero h1{font-size:30pt}.hero-intro{font-size:10pt}.hero-meta{font-size:9pt}.decision-banner{background:#edf0e5;color:var(--ink);break-inside:avoid}.decision-banner .eyebrow,.decision-banner a{color:var(--ink)}.decision-banner p{font-size:16pt}.doc-section{padding:20px 0}.table-wrap{overflow:visible}table,.direction table{min-width:0;font-size:8pt}th,td{padding:9px}h2{font-size:19pt}h3,.direction h3{font-size:15pt;break-after:avoid}.doc-section blockquote{font-size:14pt}.direction{padding:16px;border:1px solid #ccc}.cite{color:inherit;border:0}.judgment{font-size:12pt}.reference-grid{display:block}.ref-entry{display:block;break-inside:avoid}.ref-entry strong{font-size:10pt}.ref-entry small{font-size:8pt}.audit-notes{display:none}.footer{font-size:8pt}.hero-meta span{border:0}}
+.paper-brief{background:#edf2e7;border:1px solid #d7e2d1;border-radius:5px;padding:17px 18px;margin:20px 0 24px}.paper-brief h3{font-size:14px;margin:0 0 10px;color:var(--green)}.paper-brief p{font-size:12px;line-height:1.9;margin:8px 0}.paper-brief strong{font-weight:600}.paper-brief .brief-basis{font-size:10px;color:var(--muted);border-top:1px solid #d7e2d1;padding-top:8px}
+</style>
+</head>
+<body>
+<a class="skip" href="#document">跳到正文</a>
+<aside class="rail" aria-label="汇报导航">
+  <div><div class="brand">LIT<span>.</span></div><div class="brand-sub">LITERATURE REVIEW</div></div>
+  <div class="rail-rule"></div><small>文献汇报 / 原文证据</small>
+  <nav>__NAV__</nav>
+  <div class="rail-bottom"><strong>每一处引用，都能回到原文。</strong>正文、证据和核对备注分层阅读。<div class="progress-track"><div class="progress-fill"></div></div><span id="read-progress">阅读进度 0%</span><br>__DATE__ · 文献快照</div>
+</aside>
+<div class="workspace">
+  <header class="topbar"><span>文献汇报 &nbsp;/&nbsp; __TITLE__</span><div class="top-actions"><button class="quiet" data-original="L1">查看底稿 ↗</button><button class="quiet print-button" id="print-report">打印 / PDF</button></div></header>
+  <main id="main">
+    <div class="hero">
+      <div><div class="eyebrow">Research briefing &nbsp;·&nbsp; __DATE__</div><h1>__TITLE__</h1><p class="hero-intro">__INTRO__</p><div class="hero-meta">__STATS__</div></div>
+      <div class="hero-art"><div class="visual-title"><span>如何阅读这份汇报</span><span>逐处可核对</span></div><div class="loop"><div class="loop-step"><b>1</b><div><strong>阅读正文</strong><small>保留底稿的判断与建议</small></div></div><div class="loop-step"><b>2</b><div><strong>展开引用</strong><small>按当前段落定位原文证据</small></div></div><div class="loop-step"><b>3</b><div><strong>核对图表</strong><small>放大原图，检查页码与条件</small></div></div></div><div class="loop-next"><span>来源与图片内嵌</span><b>外部链接需联网</b></div></div>
+    </div>
+    __DECISION__
+    <div class="reading-guide"><span class="guide-mark">[1]</span><span>点击绿色引用，右侧展开这一处的原文摘录与图表。<br>决策、评价与 idea 均保留底稿原文；核对备注单列。</span><span class="guide-tag">自包含 HTML · 可离线读</span></div>
+    <article id="document" aria-label="文档原文的完整 HTML 呈现">__BODY__</article>
+    <section class="references" id="references"><div class="reference-head"><div><div class="eyebrow">Reference desk</div><h2>引用索引 <span style="color:var(--muted);font:15px var(--serif)">/ __SOURCE_COUNT__</span></h2></div><label><span class="eyebrow" style="display:block;letter-spacing:0;margin-bottom:3px">查找文献</span><input id="reference-search" type="search" placeholder="简称、标题或版本编号" autocomplete="off"></label></div><div id="reference-grid" class="reference-grid"></div><p class="empty" id="no-results" hidden>没有匹配的文献。</p><details class="audit-notes" __NOTES_HIDDEN__><summary>核对备注 · __NOTE_COUNT__ 处证据边界</summary><ul id="audit-list"></ul></details></section>
+  </main>
+  <footer class="footer"><span>底稿：__DOCUMENT__<br>__FOOTNOTE__</span><span>来源与图片已内嵌；外部原文链接需要联网。<br><button class="local-link" id="download-original">下载原始 Markdown</button></span></footer>
+</div>
+<dialog class="drawer" id="source-drawer" aria-labelledby="drawer-title"><div class="drawer-head"><span class="eyebrow" id="drawer-label">引用 / 原文证据</span><button class="close" id="close-drawer" aria-label="关闭引用侧栏">×</button></div><div class="drawer-scroll" id="drawer-content"></div></dialog>
+<dialog class="lightbox" id="image-dialog" aria-labelledby="image-title"><div class="drawer-head"><span class="lightbox-title" id="image-title"></span><button class="quiet zoom-toggle" id="zoom-image" aria-pressed="false">原始尺寸</button><button class="close" id="close-image" aria-label="关闭图片">×</button></div><div class="image-scroll" id="image-scroll"><img id="large-image" alt=""></div></dialog>
+<script type="application/json" id="report-data">__PAYLOAD__</script>
+<script>
+'use strict';
+const report = JSON.parse(document.getElementById('report-data').textContent);
+const sourceMap = new Map(report.sources.map(s => [s.id,s]));
+const drawer = document.getElementById('source-drawer');
+const content = document.getElementById('drawer-content');
+const imageDialog = document.getElementById('image-dialog');
+const imageScroll = document.getElementById('image-scroll');
+const largeImage = document.getElementById('large-image');
+const zoom = document.getElementById('zoom-image');
+let activeSource = null;
+let activeBlock = null;
+const escapeHTML = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const q = escapeHTML;
+function showDrawer(label, markup) {
+  document.getElementById('drawer-label').textContent=label;
+  content.innerHTML=markup;
+  if(!drawer.open) drawer.showModal();
+  content.scrollTop=0;
+}
+function sourceView(id, key='overview', block=null) {
+  const s=sourceMap.get(id);
+  if(!s) return;
+  activeSource=id; activeBlock=block;
+  const ev=s.evidence.find(e=>e.key===key)||s.evidence[0];
+  const b=report.blocks[block];
+  const brief=s.brief?`<section class="paper-brief" aria-label="论文速读"><h3>这篇文章在做什么？</h3><p><strong>主要工作</strong> · ${q(s.brief.work)}</p><p><strong>核心亮点</strong> · ${q(s.brief.highlight)}</p><p class="brief-basis">依据：${q(s.brief.basis)} · 中文概括，非直接引语</p></section>`:'';
+  const context=b?`<div class="context-box"><div class="eyebrow">正在核对 · ${q(b.section)} · L${b.line}</div><p>${q(b.plain)}</p><button class="local-link" data-original="${q(block)}">对照底稿这一处 ↗</button></div>`:'';
+  const image=ev.figure?`<figure><button class="image-button" data-image="${q(ev.figure)}" data-caption="${q(s.name+' · '+ev.figure_locator)}" aria-label="放大 ${q(s.name)} 原文图表"><img src="${report.images[ev.figure]}" alt="${q(ev.figure_alt||s.name+' 原文图表；'+ev.figure_locator)}"></button><figcaption>${q(ev.figure_locator)}${ev.figure_note?' · '+q(ev.figure_note):''}<br>点击图片放大。</figcaption></figure>`:'';
+  const quote=ev.quote?`<div class="quote-box"><div class="eyebrow">原文短摘录</div><blockquote>“${q(ev.quote)}”</blockquote><div class="locator">${q(s.name)} · ${q(ev.quote_locator)}</div></div>`:'<p class="original-notice">此证据条目未收录可核对的原文短摘录。</p>';
+  const links=(s.url?`<a href="${q(s.url.split('#')[0]+(ev.anchor||''))}" target="_blank" rel="noopener noreferrer">打开来源原文 ↗</a>`:'')+(s.pdf?`<a href="${q(s.pdf.split('#')[0])}${ev.pdf_page?'#page='+ev.pdf_page:''}" target="_blank" rel="noopener noreferrer">原始 PDF ↗</a>`:'');
+  showDrawer(`文献 ${String(s.number).padStart(2,'0')} / ${report.sources.length}`,`<h2 class="drawer-title" id="drawer-title">${q(s.name)}</h2><p class="source-full-title">${q(s.title)}</p><div class="source-status"><span>${q(s.status)}</span><span>${q(s.version)}</span><span>${q(s.depth)}</span></div>${brief}${context}<div class="evidence-select" aria-label="该来源证据位置">${s.evidence.map(e=>`<button data-evidence="${q(e.key)}" aria-pressed="${e.key===ev.key}">${q(e.label)}</button>`).join('')}</div><div class="evidence-content"><h3>${q(ev.label)}</h3><p class="evidence-locator">定位：${q(ev.locator)}</p><p>${q(ev.summary)}</p>${image}</div>${quote}<div class="source-note"><strong>查阅范围与证据边界</strong><br>${q(s.note)}</div><div class="source-links">${links||'未提供可核对的外部原文链接。'}</div>`);
+}
+function originalView(key) {
+  const line=report.blocks[key]?.line||Number(String(key).slice(1))||1;
+  const markup=report.original.split('\n').map((text,i)=>`<span class="raw-line ${i+1===line?'selected':''}" data-line="${i+1}">${q(text)||' '}</span>`).join('');
+  showDrawer('底稿 / 逐行对照',`<h2 class="drawer-title" id="drawer-title">原始文档</h2><p class="original-notice">${q(report.document)}<br>高亮第 ${line} 行。此处展示完整底稿，没有改写。</p><div class="raw-lines">${markup}</div>`);
+  const selected=content.querySelector('.selected');
+  if(selected) content.scrollTop=Math.max(0,selected.offsetTop-160);
+}
+function noteView(id) {
+  const n=report.verification_notes.find(n=>n.id===id);
+  if(!n) return;
+  showDrawer('核对备注 / 与原文分列',`<h2 class="drawer-title" id="drawer-title">${q(n.title)}</h2><div class="source-note">${q(n.text)}</div><p class="original-notice">本备注用于标明来源边界，正文中的判断、排序与建议保持原样。</p><div class="source-links">${n.sources.map(id=>`<button class="quiet" data-ref="${q(id)}">${q(sourceMap.get(id).name)} ↗</button>`).join('')}</div>`);
+}
+function imageView(path, caption) {
+  if(!report.images[path]) return;
+  largeImage.src=report.images[path];largeImage.alt=caption;
+  document.getElementById('image-title').textContent=caption;
+  imageScroll.classList.remove('zoomed');zoom.setAttribute('aria-pressed','false');zoom.textContent='原始尺寸';
+  imageDialog.showModal();imageScroll.scrollTop=0;imageScroll.scrollLeft=0;
+}
+document.addEventListener('click',event=>{
+  const b=event.target.closest('button');
+  if(!b) return;
+  if(b.dataset.ref) sourceView(b.dataset.ref,b.dataset.context||'overview',b.dataset.block||null);
+  else if(b.dataset.evidence) {sourceView(activeSource,b.dataset.evidence,activeBlock);content.querySelector('[data-evidence][aria-pressed="true"]').focus();}
+  else if(b.dataset.original) originalView(b.dataset.original);
+  else if(b.dataset.note) noteView(b.dataset.note);
+  else if(b.dataset.image) imageView(b.dataset.image,b.dataset.caption);
+  else if(b.dataset.local) showDrawer('仓库依据 / 原始资料',`<h2 class="drawer-title" id="drawer-title">${q(b.dataset.local)}</h2><pre class="local-pre">${q(report.local_files[b.dataset.local])}</pre>`);
+});
+document.getElementById('close-drawer').addEventListener('click',()=>drawer.close());
+document.getElementById('close-image').addEventListener('click',()=>imageDialog.close());
+for(const dialog of [drawer,imageDialog]) dialog.addEventListener('click',event=>{
+  if(event.target!==dialog)return;
+  const r=dialog.getBoundingClientRect();
+  if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close();
+});
+zoom.addEventListener('click',()=>{
+  const yes=imageScroll.classList.toggle('zoomed');zoom.setAttribute('aria-pressed',String(yes));zoom.textContent=yes?'适应窗口':'原始尺寸';
+});
+document.getElementById('print-report').addEventListener('click',()=>window.print());
+document.getElementById('download-original').addEventListener('click',()=>{
+  const url=URL.createObjectURL(new Blob([report.original],{type:'text/markdown;charset=utf-8'}));
+  const a=document.createElement('a');a.href=url;a.download=report.document.split('/').pop();a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
+const grid=document.getElementById('reference-grid');
+grid.innerHTML=report.sources.map(s=>`<button class="ref-entry" data-ref="${q(s.id)}" data-search="${q((s.name+' '+s.title+' '+s.version).toLowerCase())}"><span>${String(s.number).padStart(2,'0')}</span><div><strong>${q(s.name)} ↗</strong><small>${q(s.title)}<br>${q(s.status)}</small></div></button>`).join('');
+document.getElementById('reference-search').addEventListener('input',event=>{
+  const needle=event.target.value.trim().toLowerCase();let count=0;
+  for(const entry of grid.children){entry.hidden=!entry.dataset.search.includes(needle);if(!entry.hidden)count++;}
+  document.getElementById('no-results').hidden=count!==0;
+});
+document.getElementById('audit-list').innerHTML=report.verification_notes.map(n=>`<li><strong>${q(n.title)}</strong>：${q(n.text)}<button class="local-link" data-note="${q(n.id)}">查看依据 ↗</button></li>`).join('');
+const navLinks=[...document.querySelectorAll('.rail nav a')];
+const navSections=navLinks.map(a=>document.querySelector(a.getAttribute('href')));
+function updateProgress(){
+  const total=document.documentElement.scrollHeight-innerHeight;
+  const progress=total>0?Math.min(100,Math.round(scrollY/total*100)):100;
+  document.querySelector('.progress-fill').style.width=progress+'%';
+  document.getElementById('read-progress').textContent='阅读进度 '+progress+'%';
+  let index=0;navSections.forEach((s,i)=>{if(s.getBoundingClientRect().top<180)index=i;});
+  navLinks.forEach((a,i)=>{a.classList.toggle('active',i===index);if(i===index)a.setAttribute('aria-current','location');else a.removeAttribute('aria-current');});
+}
+addEventListener('scroll',updateProgress,{passive:true});addEventListener('resize',updateProgress);updateProgress();
+</script>
+</body>
+</html>
