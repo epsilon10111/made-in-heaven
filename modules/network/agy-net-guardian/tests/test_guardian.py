@@ -3,17 +3,22 @@ real proxy client, so nothing here touches a real network or a real proxy config
 
 Run:  python3 -m unittest discover -s modules/network/agy-net-guardian/tests -v
 """
+import argparse
 import http.server
 import importlib.machinery
 import importlib.util
 import json
 import os
+import shutil
+import socket
 import socketserver
 import tempfile
 import threading
 import time
 import unittest
 import urllib.parse
+from pathlib import Path
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BIN = os.path.join(HERE, "..", "bin", "agy-guardian")
@@ -130,6 +135,7 @@ class GuardianTests(unittest.TestCase):
 
     def tearDown(self):
         self.fake.close()
+        shutil.rmtree(self.dir, ignore_errors=True)
 
     def append_log(self, line):
         with open(self.log_path, "a") as f:
@@ -152,28 +158,115 @@ class GuardianTests(unittest.TestCase):
         self.g.cycle()
         self.assertEqual(self.fake.fixed, "A")           # stability: keep the client's healthy choice
 
-    def test_failover_picks_fastest_healthy_and_kills_only_antigravity_conns_on_bad_node(self):
+    def test_two_consecutive_failures_switch_new_connections_and_preserve_open_streams(self):
         self.g.cycle()
         self.fake.conn("agy-on-A", "A")
         self.fake.conn("other-on-A", "A", path="/usr/bin/curl")
         self.fake.conn("agy-on-C", "C")
         self.fake.down.add("A")
         self.g.cycle()
+        self.assertEqual(self.fake.fixed, "A")
+        self.fake.down.clear()
+        self.g.cycle()
+        self.fake.down.add("A")
+        self.g.cycle()
+        self.assertEqual(self.fake.fixed, "A")
+        self.g.cycle()
         self.assertEqual(self.fake.fixed, "B")           # B is faster than C
-        self.assertEqual(self.fake.deleted_conns, ["agy-on-A"])
+        self.assertEqual(self.fake.deleted_conns, [])
+        self.assertEqual(len(self.fake.conns), 3)
 
     def test_auth_blocked_node_is_unhealthy_even_if_inference_answers(self):
         self.fake.auth_blocked.add("A")
         self.g.cycle()
+        self.g.cycle()
         self.assertNotEqual(self.fake.fixed, "A")
         self.assertIn(self.fake.fixed, ("B", "C"))
 
-    def test_no_healthy_node_releases_the_pin(self):
+    def test_total_failure_is_a_local_outage_and_never_releases_or_shuffles(self):
         self.g.cycle()
         self.assertEqual(self.fake.fixed, "A")
+        self.fake.conn("agy-on-A", "A")
         self.fake.down.update(self.fake.nodes)
         self.g.cycle()
-        self.assertEqual(self.fake.fixed, "")
+        self.assertEqual(self.fake.fixed, "A")            # pin kept: releasing would hand traffic to an unvetted node
+        self.assertEqual(self.fake.deletes, [])
+        self.assertEqual(self.fake.deleted_conns, [])     # and no connection is killed mid-outage
+        self.assertGreater(self.g.outage_until, self.t[0])
+
+    def test_outage_makes_log_eofs_blameless_but_not_region_rejections(self):
+        self.g.cycle()
+        self.g.tail.new_lines()
+        self.fake.down.update(self.fake.nodes)
+        self.g.cycle()                                     # outage detected
+        self.append_log('W1202 14:00:00.000000 1 x.go:1] Get "https://www.googleapis.com/oauth2/v2/userinfo": EOF')
+        self.assertFalse(self.g.check_log("A"))
+        self.assertEqual(self.state.recent_strikes("A", self.t[0]), [])
+        self.append_log('E1202 14:00:01.000000 1 errorreport.go:282] agent executor error: generating and executing: transport error (InvalidArgument, HTTP 400): User location is not supported for the API use.')
+        self.assertTrue(self.g.check_log("A"))             # a 400 means Google answered: that IS about this exit
+        self.assertEqual(len(self.state.recent_strikes("A", self.t[0])), 1)
+
+    def test_outage_ends_and_normal_failover_resumes(self):
+        self.g.cycle()
+        self.fake.down.update(self.fake.nodes)
+        self.g.cycle()
+        self.fake.down.clear()
+        self.fake.down.add("A")                            # A is really bad, others recovered
+        self.t[0] += 120                                   # outage grace has passed
+        self.g.cycle()
+        self.assertEqual(self.fake.fixed, "A")
+        self.g.cycle()
+        self.assertNotEqual(self.fake.fixed, "A")
+
+    def test_partial_failure_is_not_an_outage(self):
+        self.g.cycle()
+        self.fake.down.update({"A", "B"})
+        self.g.cycle()
+        self.g.cycle()
+        self.assertEqual(self.fake.fixed, "C")
+        self.assertEqual(self.g.outage_until, 0.0)
+
+    def test_single_node_group_is_never_called_an_outage(self):
+        self.fake.nodes = {"A": 50}
+        self.fake.down.add("A")
+        self.g.cycle()
+        self.assertEqual(self.g.outage_until, 0.0)
+
+    def test_region_rejection_in_log_penalises_node_and_fails_over(self):
+        self.g.cycle()
+        self.g.tail.new_lines()
+        self.fake.conn("agy-on-A", "A")
+        self.append_log('E1202 18:00:35.432941 1 errorreport.go:282] agent executor error: generating and executing: transport error (InvalidArgument, HTTP 400): User location is not supported for the API use.: FAILED_PRECONDITION (code 400): User location is not supported for the API use.')
+        self.assertTrue(self.g.check_log("A"))
+        self.g.cycle(probe=False)
+        self.assertNotEqual(self.fake.fixed, "A")
+        self.assertEqual(self.fake.deleted_conns, [])
+
+    def test_region_rejected_node_is_shunned_for_hours_not_seconds(self):
+        self.g.cycle()
+        self.g.tail.new_lines()
+        self.append_log('E1202 18:00:35.432941 1 errorreport.go:282] agent executor error: transport error (InvalidArgument, HTTP 400): User location is not supported for the API use.')
+        self.assertTrue(self.g.check_log("A"))
+        self.t[0] += 600                                    # well past the 90 s stream-failure penalty
+        self.assertGreater(self.g.penalty_until("A", self.t[0]), self.t[0])
+        self.t[0] += self.cfg["region_penalty_seconds"]
+        self.assertLessEqual(self.g.penalty_until("A", self.t[0]), self.t[0])
+        reloaded = self.mod.State(self.state.path)          # and it survives a service restart
+        self.assertIn("A", reloaded.region)
+
+    def test_cn_403_fetch_config_noise_is_not_a_region_rejection(self):
+        self.g.cycle()
+        self.g.tail.new_lines()
+        self.append_log('W1202 17:57:44.581730 1 aicode_fallback.go:117] AICode request for fetch_config failed (PERMISSION_DENIED (code 403): Your location is not eligible for this service at this time. Detected location: CN.); falling back to CCPA')
+        self.assertFalse(self.g.check_log("A"))
+
+    def test_no_healthy_node_outside_an_outage_still_keeps_the_pin(self):
+        self.g.cycle()
+        self.g.hist = {n: self.mod.deque([False, False], maxlen=6) for n in "ABC"}
+        self.g.penalty_until = lambda n, now: 0
+        g, members, _ = self.g.members()
+        self.g.cycle(probe=False)
+        self.assertEqual(self.fake.fixed, "A")
 
     def test_idle_survival_tier_beats_latency_but_only_after_stable_history(self):
         self.state.idle = {"C": {"s": 165, "cap": True}, "B": {"s": 50, "cap": False}}
@@ -188,12 +281,14 @@ class GuardianTests(unittest.TestCase):
         self.state.idle = {"B": {"s": 40, "cap": False}}
         self.fake.down.add("A")
         self.g.cycle()
+        self.g.cycle()
         self.assertEqual(self.fake.fixed, "C")           # B is fastest but cuts idle streams
 
     def test_order_hint_breaks_ties(self):
         self.cfg["order"] = ["C", "B"]
         self.g.cycle()
         self.fake.down.add("A")
+        self.g.cycle()
         self.g.cycle()
         self.assertEqual(self.fake.fixed, "C")
 
@@ -207,18 +302,115 @@ class GuardianTests(unittest.TestCase):
         self.assertEqual(len(self.state.recent_strikes("A", self.t[0])), 1)
         self.g.cycle(probe=False)
         self.assertNotEqual(self.fake.fixed, "A")
-        self.assertEqual(self.fake.deleted_conns, ["agy-on-A"])
+        self.assertEqual(self.fake.deleted_conns, [])
 
-    def test_errors_caused_by_our_own_kill_are_ignored_for_a_grace_window(self):
+    def test_late_errors_from_draining_streams_cannot_penalise_new_exit(self):
         self.g.cycle()
         self.g.tail.new_lines()
+        self.fake.conn("old-stream", "A")
         self.fake.down.add("A")
-        self.g.cycle()                                   # fail over, sets the grace window
+        self.g.cycle()
+        self.g.cycle()
+        self.assertEqual(self.fake.fixed, "B")
         self.append_log('W1202 14:00:01.000000 1 x.go:1] Get "https://www.googleapis.com/oauth2/v2/userinfo": EOF')
         self.assertFalse(self.g.check_log(self.fake.fixed))
-        self.t[0] += 10
+        self.t[0] += 60
+        self.append_log("agent executor error: HTTP 400 User location is not supported")
+        self.assertFalse(self.g.check_log(self.fake.fixed))
+        self.fake.conns.clear()
+        self.g.check_log(self.fake.fixed)
         self.append_log('W1202 14:00:11.000000 1 x.go:1] Get "https://www.googleapis.com/oauth2/v2/userinfo": EOF')
         self.assertTrue(self.g.check_log(self.fake.fixed))
+
+    def test_region_cooldown_is_never_relaxed_to_pick_a_rejected_backup(self):
+        self.g.cycle()
+        for node in self.fake.nodes:
+            self.state.add_region(node, self.t[0])
+        self.fake.down.add("A")
+        self.g.cycle()
+        self.g.cycle()
+        self.assertEqual(self.fake.puts, ["A"])
+
+    def test_recent_verified_generation_ranks_before_idle_alone_and_expires(self):
+        self.state.idle = {"B": {"s": 165}, "C": {"s": 165}}
+        receipt = self.state.generation_receipt("C")
+        receipt.parent.mkdir()
+        receipt.touch()
+        os.utime(receipt, (self.t[0], self.t[0]))
+        self.fake.down.add("A")
+        self.g.cycle()
+        self.g.cycle()
+        self.assertEqual(self.fake.fixed, "C")
+        self.assertEqual(self.g.tier("C", self.t[0] + 86400), 0)
+        self.state.idle["C"] = {"s": 45, "ts": self.t[0] + 2}
+        self.assertEqual(self.g.tier("C", self.t[0] + 3), 2)
+        self.state.add_region("C", self.t[0] + 3)
+        self.assertGreater(self.g.penalty_until("C", self.t[0] + 3), self.t[0] + 3)
+
+    def test_generation_check_requires_exact_completed_reply_and_private_route(self):
+        core_log = Path(self.dir, "core.log")
+        route = "[TCP] 127.0.0.1:1234 --> daily-cloudcode-pa.googleapis.com:443 using " + self.mod.VERIFICATION_EXIT
+        def reply(args, **options):
+            self.assertEqual(options["env"]["HTTPS_PROXY"], "http://127.0.0.1:2345")
+            token = args[-1].split()[3].split(".")[0]
+            return self.mod.subprocess.CompletedProcess(args, 0, token.encode() + b"\n")
+        with mock.patch.object(self.mod.subprocess, "run", side_effect=reply):
+            core_log.write_text("")
+            self.assertFalse(self.mod.verify_generation(2345, core_log))
+            core_log.write_text("[TCP] dial failed --> daily-cloudcode-pa.googleapis.com:443 error: timeout\n")
+            self.assertFalse(self.mod.verify_generation(2345, core_log))
+            core_log.write_text(route.replace(self.mod.VERIFICATION_EXIT, "DIRECT"))
+            self.assertFalse(self.mod.verify_generation(2345, core_log))
+            core_log.write_text(route)
+            self.assertTrue(self.mod.verify_generation(2345, core_log))
+        with mock.patch.object(self.mod.subprocess, "run", return_value=self.mod.subprocess.CompletedProcess([], 0, b"")):
+            self.assertFalse(self.mod.verify_generation(2345, core_log))
+
+    def test_isolated_verifier_writes_receipt_only_after_routed_reply_and_long_hold(self):
+        binary = self.mod.find_mihomo_bin()
+        if not binary:
+            self.skipTest("no mihomo binary available")
+        try:
+            import yaml
+        except ImportError:
+            self.skipTest("PyYAML unavailable")
+
+        class Upstream(http.server.BaseHTTPRequestHandler):
+            def do_CONNECT(self):
+                self.send_response_only(200)
+                self.end_headers()
+                if self.rfile.read(1) == b"x":
+                    self.wfile.write(b"y")
+
+        def model_turn(args, **options):
+            port = urllib.parse.urlsplit(options["env"]["HTTPS_PROXY"]).port
+            with socket.create_connection(("127.0.0.1", port), timeout=4) as sock:
+                sock.sendall(b"CONNECT daily-cloudcode-pa.googleapis.com:443 HTTP/1.1\r\nHost: daily-cloudcode-pa.googleapis.com:443\r\n\r\n")
+                self.assertIn(b"200", sock.recv(4096))
+                sock.sendall(b"x")
+                self.assertEqual(sock.recv(1), b"y")
+            return self.mod.subprocess.CompletedProcess(args, 0, args[-1].split()[3].rstrip(".").encode())
+
+        with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Upstream) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                config = Path(self.dir, "fixture.yaml")
+                config.write_text(yaml.safe_dump({"proxies": [{"name": "A", "type": "http", "server": "127.0.0.1",
+                                                               "port": server.server_port}]}))
+                args = argparse.Namespace(verify_generation="A", cap=165, rc=config, mihomo_bin=binary)
+                cfg = dict(self.cfg, controller=self.api.controller)
+                with mock.patch.object(shutil, "which", return_value=binary), mock.patch.object(self.mod.subprocess, "run", side_effect=model_turn) as cli:
+                    with mock.patch.object(self.mod, "_idle_hold", return_value=(165, True)):
+                        self.mod.deep_profile(cfg, self.state, args)
+                    self.assertTrue(self.state.verified("A", time.time()))
+                    with mock.patch.object(self.mod, "_idle_hold", return_value=(50, False)), self.assertRaises(SystemExit):
+                        self.mod.deep_profile(cfg, self.state, args)
+                    self.assertFalse(self.state.verified("A", time.time()))
+                    cli.assert_called_once()
+            finally:
+                server.shutdown()
+        self.assertEqual(self.fake.puts, [])
+        self.assertEqual(self.fake.deleted_conns, [])
 
     def test_unrelated_log_noise_is_not_a_strike(self):
         self.g.cycle()
@@ -243,6 +435,23 @@ class GuardianTests(unittest.TestCase):
         for _ in range(20):
             self.state.add_strike("A", now)
         self.assertLessEqual(self.g.penalty_until("A", now) - now, self.cfg["penalty_max_seconds"] + 1)
+
+    def test_idle_measurements_from_another_process_are_adopted_and_never_clobbered(self):
+        # `deep-profile` is a separate process that writes state.json while the service keeps running.
+        self.state.idle = {"A": {"s": 50, "cap": False, "ts": 100}}
+        other = self.mod.State(self.state.path)
+        other.idle = {"A": {"s": 165, "cap": True, "ts": 200}, "B": {"s": 55, "cap": False, "ts": 200}}
+        other.save()
+        self.g.cycle()                                       # the running guardian picks the fresher data up ...
+        self.assertEqual(self.state.idle["A"]["s"], 165)
+        self.assertEqual(self.state.idle["B"]["s"], 55)
+        self.state.add_strike("C", self.t[0])                # ... and its own save() must not erase it
+        on_disk = self.mod.State(self.state.path)
+        self.assertEqual(on_disk.idle["A"]["s"], 165)
+        self.assertEqual(len(on_disk.recent_strikes("C", self.t[0])), 1)
+        self.state.idle["A"] = {"s": 10, "cap": False, "ts": 50}       # an OLDER local value never wins
+        self.state.refresh_idle()
+        self.assertEqual(self.state.idle["A"]["s"], 165)
 
     def test_strikes_expire_after_24h_and_persist_across_restarts(self):
         self.state.add_strike("A", self.t[0])
@@ -279,9 +488,10 @@ class GuardianTests(unittest.TestCase):
 
     def test_controller_detection_reports_unreachable(self):
         cfg = dict(self.mod.DEFAULTS, controller="unix:/nonexistent/sock")
-        cl, note = self.mod.detect_controller(cfg)
-        if cl is None:
-            self.assertIn("no mihomo controller", note)
+        with mock.patch.object(self.mod.Client, "request", return_value=(0, {})):
+            cl, note = self.mod.detect_controller(cfg)
+        self.assertIsNone(cl)
+        self.assertIn("no mihomo controller", note)
 
 
 if __name__ == "__main__":

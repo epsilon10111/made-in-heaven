@@ -16,7 +16,7 @@
 2. **Consent before change.** Diagnosis is read-only. Show a plan (`install.py` without `--apply` prints one) and wait for a yes before editing proxy config, installing a service, or reloading the proxy core.
 3. **Back up, validate, then apply, and be able to undo.** Every edited file gets a timestamped copy; configs are validated (`mihomo -t`) before the live reload; a failed reload restores the original.
 4. **Never test against the user's live setup.** Use an isolated instance (a throw-away mihomo with its own temp dir/ports, fake data, a fake `systemctl` on `PATH`). *Incident:* an installer test once ran `systemctl --user disable --now` and deleted the user's real service because the test's `--no-service` flag was ignored by the uninstall path. The user was unprotected for ~2 minutes. Tests now carry a tripwire that fails if the real unit file changes.
-5. **Never kill the user's Antigravity or proxy core from inside a session.** Only drop *connections* (mihomo `DELETE /connections/<id>`) and only Antigravity's, on the node you are leaving.
+5. **Preserve the user's Antigravity and proxy sessions.** A failover changes the group's destination for new connections and lets existing streams finish.
 6. **Scope everything to Antigravity.** One dedicated group, rules matching Antigravity processes/domains only. Do not change the user's global node selection, DNS, TUN or other apps' routes.
 
 ---
@@ -29,6 +29,7 @@ Logs: Linux `~/.config/Antigravity/logs/` · macOS `~/Library/Application Suppor
 | :--- | :--- | :--- |
 | Agent step fails: **`Agent execution terminated due to error`** (with an Error ID), then retries | `run.go: Run: attempt N failed (stream reading error: unexpected EOF), retrying in Xs` and/or `Post ".../v1internal:streamGenerateContent?alt=sse": EOF` | The **streaming** connection was cut mid-flight. Network path problem (this playbook). |
 | App opens, then **closes by itself in ~10 s** | `Get "https://www.googleapis.com/oauth2/v2/userinfo": EOF` / `tokeninfo … EOF`, then `Got signal terminated` | The **auth** endpoint is unreachable through the current node (inference may still work). |
+| Every message fails within ~2 s, nothing streams | `agent executor error: … transport error (InvalidArgument, HTTP 400): User location is not supported for the API use.` (`FAILED_PRECONDITION`) | Google answered the generation request with a region rejection. Check which exit carried it and verify candidates individually using the isolated workflow in step 5b. |
 | Constant 403s in the log, app otherwise works | `PERMISSION_DENIED (code 403): Your location is not eligible … Detected location: CN` from `aicode.googleapis.com` (`fetchConfig`, `fetchLicenses`) | **Red herring for node choice.** Observed identical through exits in several countries; it is account/service-side and the app falls back to another config path. Only act on it if `streamGenerateContent` itself returns 403. |
 | Slow first token, occasional timeouts | `context deadline exceeded`, long gaps between `http_helpers.go: URL:` lines | Latency / packet loss; compare nodes with step 4. |
 
@@ -102,6 +103,10 @@ Interpretation (from one real subscription — re-measure!):
 
 Google's own front-ends close idle connections around 150 s, so "closed at ≈154 s" counts as a pass; "closed ≪ 120 s" is the node/route.
 
+### Step 5b — Reproduce without the user: one-shot requests through each candidate
+
+For a specific candidate, run `agy-guardian deep-profile --verify-generation "<node>"` with the user's approval for one real model turn. It first measures idle survival in an isolated mihomo instance, then checks the CLI reply and the inference route. Only a completed verification gives the exit priority for the next 24 hours. Keep the live group on its existing selection throughout the check.
+
 ### Step 6 — Classify and choose the narrowest fix
 
 | Finding | Fix |
@@ -159,13 +164,16 @@ Design rule: **nothing node-specific is stored in this repository or in the prox
 
 - **Health-checking with `generate_204`.** Passes on nodes that block `googleapis.com` or cut streams.
 - **A static "best node" list.** Nodes flap; the fixed first choice will be the one that is down.
-- **Killing connections without a grace window.** The EOFs your own kill causes get blamed on the *new* node → cascade of switches. Ignore log errors for a few seconds after you kill.
+- **Closing open connections on failover.** This interrupts work that could still finish on the old exit. Let it drain and skip log attribution while multiple exits could have produced an error.
 - **Switching on every probe wobble.** Stay on a healthy node; promote only after a full run of good probes.
 - **Chasing the `CN` 403.** Same under every exit; it is not why streams die.
 - **Treating "no errors for 20 minutes" as success** when the agent was idle.
 - **Editing the generated runtime config as the source of truth.** The client regenerates it. Persist in the merge file; hot-apply to the runtime only for immediacy.
 - **Testing against live services/config.** See rule 4.
 - **Assuming a pin sticks.** mihomo's `fallback` group clears a pinned node when *its own* health check marks that node dead; the guardian re-pins on its next cycle. A momentary `pinned=-` is normal.
+- **Treating "every node failed" as "every node is bad".** Five unrelated proxy nodes do not die in the same second; the local network does (campus Wi-Fi roaming between APs, DHCP restart, uplink loss). *Incident:* during a roam storm the guardian saw all nodes fail, released its pin, and Antigravity fell back to the user's global selection — a node that Google then rejected for region. Correct behaviour: a round where every node fails is a **local outage** → hold the current pin, do not penalise nodes, do not kill connections, do not record those failures in node history, and ignore EOFs in the log for a grace period. Check `journalctl` for `wpa_supplicant`/`NetworkManager` events at the same timestamps before blaming nodes, and suggest a wired link or a pinned AP.
+- **Releasing the pin when nothing looks healthy.** Handing traffic back to the global selection is worse than staying put: the global node was never vetted for Antigravity. Keep the pin.
+- **Applying outage logic to region rejections.** `HTTP 400 … location is not supported` means Google answered, so it is evidence about the *exit* even during a local outage; it always counts against the node in use.
 
 ## 6. Report Template (copy for the user)
 

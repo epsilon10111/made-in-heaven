@@ -17,7 +17,7 @@ Root cause in the field: a streaming connection to Google is silently cut by a p
 | :--- | :--- |
 | **Proxy group `Antigravity`** (mihomo `fallback`, `include-all`) | Contains *every* node of whatever subscription is active, minus info pseudo-nodes ("traffic left", "expires"). Switching subscriptions needs no edits. |
 | **Routing rules** (prepended) | Antigravity's processes (path derived from your running install) + `language_server` + the three Google endpoints go to that group. Everything else on your machine is untouched. UDP/443 to those endpoints is rejected so the client falls back to TCP. |
-| **`agy-guardian`** (single Python file, stdlib only) | Probes every node against the **real auth + inference endpoints**; tails `language_server.log`; on a mid-stream failure penalises the node (exponential, persisted), fails over, and kills only Antigravity's connections on the bad node so they redial instantly. Ranks nodes by measured idle-survival, then your optional `order`, then latency. Releases its pin on exit. |
+| **`agy-guardian`** (single Python file, stdlib only) | Probes the auth and inference endpoints and reads `language_server.log`. Switching the group moves new connections to the selected exit. Open connections can finish on the old exit. Releases its pin on exit. |
 | **`deep-profile`** | Starts a throw-away mihomo, holds an idle TLS connection to Google through each node (cap 165 s) and records which nodes cut idle streams. Nodes that survive are preferred forever (until the subscription changes). |
 | **systemd user service** (Linux) | Starts at login, restarts on crash. If it is down, the `fallback` group still protects you (degraded: slower, no log feedback). |
 
@@ -72,21 +72,46 @@ Windows: `%APPDATA%\agy-net-guardian\`). State: `~/.local/state/agy-net-guardian
 | `group` | `Antigravity` | the one group this tool owns |
 | `order` | `[]` | optional priority list of node names (e.g. your preferred region) |
 | `probe_urls` | tokeninfo + daily-cloudcode | both must answer for a node to be healthy |
-| `process_match` | `["antigravity"]` | substrings of the process path whose connections may be killed on failover |
+| `process_match` | `["antigravity"]` | process path substrings used to observe Antigravity connections |
 | `ignore_nodes_regex` | info-node words | pseudo-nodes excluded from probing and selection |
 | `penalty_seconds` / `penalty_max_seconds` | 90 / 21600 | exponential back-off for repeat offenders |
-| `kill_connections` | `true` | kill Antigravity's connections on a bad node at failover |
 
 ## How Selection Works (so you can predict it)
 
-1. A node is **healthy** only if the last two probes of *both* endpoints succeeded.
+1. The current exit gets two consecutive failed probe rounds before a probe-triggered switch. One successful round resets the count. A backup must pass both endpoints in its two most recent rounds, or its first round at startup.
 2. Nodes with a recent log-reported failure are **penalised** (90 s, doubling per strike in 24 h, cap 6 h).
-3. Among eligible nodes: **tier** (0 = proved idle-survival ≥ 140 s, 1 = unknown, 2 = cuts idle < 120 s; +3 if struck in
-   the last 24 h) → your `order` → lowest latency.
+3. Tier **−1** has a verified generation and an idle hold of at least 140 s in the last 24 hours. A later strike, region rejection or failed idle measurement invalidates the preference. The remaining tiers use idle survival (0 for ≥ 140 s, 1 for unknown or borderline, 2 for < 120 s), with a penalty of three tiers for recent strikes. Ties use your `order`, then latency.
 4. It **stays** on a healthy current node, and only moves to a better tier after that node has a full run of good probes
-   (no flapping). Failover from a bad node is immediate.
-5. No healthy node at all → it releases its pin and the client's `fallback` decides.
-6. Antigravity's own errors caused by *our* connection kill are ignored for 6 s (no cascade).
+   (no flapping). A confirmed application error can trigger an immediate switch.
+5. **A round where every node fails is a local network outage** (Wi-Fi roam, DHCP restart, uplink loss), not N dead
+   nodes. The guardian then **holds the current pin**: no penalties, no connection kills, those failures are not
+   written to node history, and log EOFs are ignored for 90 s. It never releases the pin just because nothing looks
+   healthy — handing Antigravity back to the client's global selection would put it on a node that was never vetted
+   (and some exits are rejected by Google for generation with `HTTP 400 … User location is not supported`).
+6. **Region rejections count against the node**: a `User location is not supported` line in the log penalises the node
+   in use and fails over immediately — even during an outage, because Google answered. The `fetch_config … Detected
+   location: CN` 403 lines are a different, harmless message and are not treated as a signal.
+7. Old streams and HTTP/2 connections can outlive a switch. When connection observations span multiple possible exits, the guardian skips that batch of log errors. A region cooldown excludes the exit even when all other candidates are penalised. If no eligible backup exists, the guardian holds its selection.
+
+### Verify generation on one exit
+
+`agy-guardian deep-profile --verify-generation "<node>"` starts a temporary local mihomo with a listener for that exit. After the idle test passes, it uses your signed-in `agy` CLI for one real model turn in a temporary workspace. This consumes one request when you run it. The verifier requires the exact requested reply and an inference connection in the isolated core log. A successful check stores a private timestamp for that exit. Tier −1 appears in `agy-guardian status` on the next cycle. Ordinary health checks and request-start log lines cannot earn this tier.
+
+## Migrating From a Hand-Built Setup
+
+If you (or an agent) already created an `Antigravity` group by hand — e.g. inside a Clash Verge **Script** — the
+installer stops with `CONFLICT` (exit 2) instead of overwriting it. Migrate once, then keep the script neutral:
+
+1. Snapshot both the generated config and the script (`cp -p … ….pre-migration-<timestamp>`).
+2. Remove your hand-built group and its rules from the script (or from the generated config), keeping everything else.
+3. Validate (`mihomo -t -d <data-dir> -f <config>`) and reload; roll back from the snapshot if validation or reload fails.
+4. `python3 modules/network/agy-net-guardian/install.py --apply` — it writes the managed block to the **global**
+   `Merge.yaml`, hot-applies it and replaces any older `agy-guardian` binary and service.
+5. Leave a comment in the script saying the group is managed by the module. **Never define the group in two places**:
+   a duplicate name makes the generated config invalid and the client may fall back to an old profile.
+
+Optionally pin your preferred exits locally (never committed): add `"order": ["<node>", …]` to the guardian's
+`config.json`. Measured idle-survival still outranks `order`; `order` only breaks ties between equally good nodes.
 
 ## Adapting to a Different Subscription
 

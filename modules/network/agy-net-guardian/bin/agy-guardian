@@ -10,14 +10,15 @@ What it does
     healthy only if both answer (a node that reaches one but not the other is a classic failure mode);
   * tails Antigravity's language_server log; a mid-stream EOF / auth EOF immediately penalises the
     node in use (exponential back-off for repeat offenders, persisted across restarts) and fails over;
-  * on failover, kills only Antigravity's connections that ride the bad node so they redial at once;
-  * ranks nodes by measured idle-survival (see `deep-profile`), then by order hint, then by latency;
+  * switches new connections after two failed probe rounds, leaving open streams to finish;
+  * prefers exits with a recent verified generation and long idle hold, then ranks by idle survival;
   * releases its pin on exit so the proxy client's own fallback logic takes over again.
 
 Subcommands:  run (default) | status | profile | deep-profile | release
 Standard library only (deep-profile additionally needs PyYAML).
 """
 import argparse
+import hashlib
 import http.client
 import json
 import os
@@ -34,8 +35,9 @@ import time
 import urllib.parse
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 IS_WIN = os.name == "nt"
 
 
@@ -78,18 +80,23 @@ DEFAULTS = {
     "history": 6,                  # probe history length; promotion needs a full run of successes
     "penalty_seconds": 90,         # base penalty after a log-reported stream failure
     "penalty_max_seconds": 21600,  # cap for the exponential back-off (6 h)
+    "region_penalty_seconds": 21600,   # a region rejection is a property of the exit, not a blip: shun it for 6 h
     "process_match": ["antigravity"],   # case-insensitive substrings of the process PATH
     "ignore_nodes_regex": "(?i)(剩余流量|套餐到期|到期|流量|官网|订阅|expire|traffic|remaining|official|website)",
     "order": [],                   # optional explicit priority list of node names (first = preferred)
     "language_server_log": None,   # None = auto-detect per OS
-    "kill_connections": True,
     "runtime_config": None,        # path of the client's generated mihomo config (used by deep-profile)
 }
 
 IDLE_PASS = 140     # seconds an idle TLS connection survived -> node is fine (Google's own LB cuts ~150 s)
 IDLE_FAIL = 120     # below this the node/route itself is cutting idle streams
+VERIFICATION_EXIT = "generation-check"
 STRIKE_WINDOW = 86400
 BAD_LOG = re.compile(r'stream reading error|googleapis\.com\S*"?: (?:unexpected )?EOF')
+# Google answered, but refused the exit's region for generation (HTTP 400). Observed to depend on the node, not the
+# account, and it is NOT a connectivity failure - so it is never suppressed by outage detection.
+LOC_LOG = re.compile(r'agent executor error:.*User location is not supported')
+OUTAGE_GRACE = 90   # seconds after a "every node failed" round during which log EOFs are not blamed on the node
 LOG_NOISE = ("play.googleapis.com", "gstatic.com", "marketplace")
 GROUP_TYPES = {"Selector", "Fallback", "URLTest", "LoadBalance", "Relay"}
 NON_NODE = {"Direct", "Reject", "RejectDrop", "Pass", "Compatible"}
@@ -194,20 +201,36 @@ class State:
 
     def __init__(self, path):
         self.path = path
-        self.strikes, self.idle, self.events = {}, {}, []
+        self.strikes, self.idle, self.events, self.region = {}, {}, [], {}
         try:
             with open(path, encoding="utf8") as f:
                 d = json.load(f)
             self.strikes, self.idle, self.events = d.get("strikes", {}), d.get("idle", {}), d.get("events", [])
+            self.region = d.get("region", {})
         except (OSError, ValueError):
             pass
 
+    def refresh_idle(self):
+        """Adopt idle-survival measurements another process wrote (`deep-profile` runs while the service is up).
+        Newer timestamp wins, so neither side ever overwrites a fresher measurement."""
+        try:
+            with open(self.path, encoding="utf8") as f:
+                disk = json.load(f).get("idle", {})
+        except (OSError, ValueError):
+            return
+        for n, v in disk.items():
+            mine = self.idle.get(n)
+            if not mine or v.get("ts", 0) > mine.get("ts", 0):
+                self.idle[n] = v
+
     def save(self):
+        self.refresh_idle()
         try:
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
             tmp = self.path + ".tmp"
             with open(tmp, "w", encoding="utf8") as f:
-                json.dump({"strikes": self.strikes, "idle": self.idle, "events": self.events[-60:]}, f, ensure_ascii=False)
+                json.dump({"strikes": self.strikes, "idle": self.idle, "events": self.events[-60:],
+                           "region": self.region}, f, ensure_ascii=False)
             os.replace(tmp, self.path)
         except OSError as e:
             log("cannot save state: %s" % e)
@@ -215,11 +238,31 @@ class State:
     def event(self, msg):
         self.events.append("%s %s" % (time.strftime("%Y-%m-%d %H:%M:%S"), msg))
 
+    def generation_receipt(self, node):
+        # One private timestamp per exit lets an isolated verifier update evidence while the daemon writes state.
+        key = hashlib.sha256(node.encode()).hexdigest()
+        return Path(self.path).parent / "verified-generation" / key
+
+    def verified(self, node, now):
+        try:
+            stamp = self.generation_receipt(node).stat().st_mtime
+        except FileNotFoundError:
+            return False
+        idle = self.idle.get(node, {})
+        if idle.get("ts", 0) >= stamp and idle.get("s", 0) < IDLE_PASS:
+            return False
+        return (0 <= now - stamp < STRIKE_WINDOW and stamp > self.region.get(node, 0)
+                and all(stamp > strike for strike in self.recent_strikes(node, now)))
+
     def recent_strikes(self, node, now):
         return [t for t in self.strikes.get(node, []) if now - t < STRIKE_WINDOW]
 
     def add_strike(self, node, now):
         self.strikes[node] = self.recent_strikes(node, now) + [now]
+        self.save()
+
+    def add_region(self, node, now):
+        self.region[node] = now
         self.save()
 
 
@@ -265,7 +308,8 @@ class Guardian:
         self.last_state = None
         self.last_full = 0.0
         self.last_active = 0.0
-        self.ignore_logs_until = 0.0
+        self.log_routes = set()
+        self.outage_until = 0.0
         self.active = False
 
     # ---- discovery
@@ -290,13 +334,15 @@ class Guardian:
     def agy_conns(self):
         st, d = self.api.request("GET", "/connections")
         if st != 200:
-            return []
+            return None
         subs = [s.lower() for s in self.cfg["process_match"]]
         return [c for c in d.get("connections", [])
                 if any(s in (c.get("metadata", {}).get("processPath") or "").lower() for s in subs)]
 
     # ---- scoring
     def tier(self, n, now):
+        if self.state.verified(n, now):
+            return -1
         t = 1
         idle = self.state.idle.get(n)
         if idle:
@@ -315,9 +361,12 @@ class Guardian:
 
     def penalty_until(self, n, now):
         s = self.state.recent_strikes(n, now)
-        if not s:
-            return 0
-        return max(s) + min(self.cfg["penalty_seconds"] * 2 ** (len(s) - 1), self.cfg["penalty_max_seconds"])
+        until = 0
+        if s:
+            until = max(s) + min(self.cfg["penalty_seconds"] * 2 ** (len(s) - 1), self.cfg["penalty_max_seconds"])
+        if n in self.state.region:
+            until = max(until, self.state.region[n] + self.cfg["region_penalty_seconds"])
+        return until
 
     def healthy(self, n):
         h = self.hist.get(n)
@@ -325,7 +374,7 @@ class Guardian:
 
     def full_good(self, n):
         h = self.hist.get(n)
-        return bool(h) and len(h) == self.cfg["history"] and all(h)
+        return bool(h) and len(h) >= self.cfg["history"] and all(h)
 
     # ---- probing
     def probe_node(self, n):
@@ -342,14 +391,19 @@ class Guardian:
             res.append(d.get("delay") if st == 200 and d.get("delay") else None)
         return res
 
-    def run_probes(self, names):
+    def run_probes(self, names, record=True):
+        """Probe nodes; returns per-node pass/fail booleans (same order). record=False keeps history untouched."""
         if not names:
-            return
+            return []
+        oks = []
         with ThreadPoolExecutor(max_workers=min(8, len(names))) as ex:
             for n, r in zip(names, ex.map(self.probe_node, names)):
                 ok = all(x is not None for x in r)
-                self.hist.setdefault(n, deque(maxlen=self.cfg["history"])).append(ok)
-                self.lat[n] = max(r) if ok else None
+                oks.append(ok)
+                if record:
+                    self.hist.setdefault(n, deque(maxlen=max(2, self.cfg["history"]))).append(ok)
+                    self.lat[n] = max(r) if ok else None
+        return oks
 
     # ---- main decision
     def cycle(self, probe=True):
@@ -362,6 +416,7 @@ class Guardian:
             return
         names = [n for n, _ in members]
         cur, fixed = g.get("now"), g.get("fixed") or ""
+        self.state.refresh_idle()
         if self.agy_conns() or self.tail.recently_modified():
             self.last_active = now
         self.active = now - self.last_active < 300
@@ -374,17 +429,39 @@ class Guardian:
                 top = sorted([n for n in names if self.healthy(n)], key=lambda n: self.key(n, now))
                 targets = list(dict.fromkeys(([cur] if cur in names else []) + top[:self.cfg["fast_set_size"]]
                                              + [n for n in names if n not in self.hist]))
-            self.run_probes(targets)
+            # Probe without recording first: a round where EVERY node fails is the local network (Wi-Fi roam, DHCP,
+            # uplink), not N proxy nodes dying at once, so those failures must not poison the per-node history.
+            snapshot = {n: (list(d), self.lat.get(n)) for n, d in self.hist.items()}
+            oks = self.run_probes(targets, record=True)
+            if oks and not any(oks) and len(targets) < len(names):      # judge on ALL nodes, not a subset
+                oks += self.run_probes([n for n in names if n not in targets], record=True)
+            if oks and not any(oks) and len(names) >= 2:
+                for n, (h, lat) in snapshot.items():                    # roll the blameless failures back
+                    self.hist[n] = deque(h, maxlen=max(2, self.cfg["history"]))
+                    self.lat[n] = lat
+                for n in names:
+                    if n not in snapshot:
+                        self.hist.pop(n, None)
+                if now >= self.outage_until:
+                    log("every node failed this round -> treating as a local network outage; holding the current pin")
+                    self.state.event("local outage detected; holding pin")
+                self.outage_until = now + OUTAGE_GRACE
 
-        healthy = [n for n in names if self.healthy(n)]
-        elig = [n for n in healthy if self.penalty_until(n, now) <= now] or healthy
-        cur_ok = cur in elig
+        def region_allowed(n):
+            return now >= self.state.region.get(n, float("-inf")) + self.cfg["region_penalty_seconds"]
+
+        elig = [n for n in names if self.healthy(n) and self.penalty_until(n, now) <= now]
+        history = self.hist.get(cur, ())
+        failed_twice = len(history) >= 2 and not history[-1] and not history[-2]
+        cur_ok = (cur in names and self.penalty_until(cur, now) <= now and not failed_twice
+                  and cur not in self.inject_fail)
         best = min(elig, key=lambda n: self.key(n, now)) if elig else None
         if not cur_ok:
             target = best
         else:
             target = cur
-            if best and best != cur and self.key(best, now)[:2] < self.key(cur, now)[:2] and self.full_good(best):
+            if (best and best != cur and self.healthy(cur) and self.full_good(best)
+                    and self.key(best, now)[:2] < self.key(cur, now)[:2]):
                 target = best
 
         summary = " ".join("%s:%s" % (n, ("%dms" % self.lat[n]) if self.lat.get(n) else "X") for n in names[:12])
@@ -397,50 +474,60 @@ class Guardian:
         if self.dry_run:
             return
         if target is None:
-            if fixed:
-                self.api.request("DELETE", "/proxies/" + q(self.cfg["group"]))
-                log("no healthy node: released the pin, the client's own fallback takes over")
-                self.state.event("released pin: no healthy node")
-                self.state.save()
+            # Never release the pin here: handing Antigravity back to the client's global selection is how it ends
+            # up on a node that was never vetted for it. Staying put is strictly better than a blind fallback.
+            return
+        if clock() < self.outage_until and region_allowed(cur):
             return
         if fixed != target:
             code, _ = self.api.request("PUT", "/proxies/" + q(self.cfg["group"]), {"name": target})
-            killed = 0
-            if target != cur and not cur_ok and self.cfg["kill_connections"]:
-                killed = self.kill_conns(cur)
-                self.ignore_logs_until = clock() + 6          # our own kill causes EOFs - don't count them
+            if code != 204:
+                log("could not change the group selection (HTTP %s)" % code)
+                return
             if target == cur:
                 log("pinned %s (HTTP %s)" % (target, code))
             else:
-                log("%s -> %s (HTTP %s)%s" % (cur, target, code, ", killed %d Antigravity connections on the old node" % killed if killed else ""))
+                self.log_routes.add(cur)
+                log("%s -> %s (HTTP %s)" % (cur, target, code))
                 self.state.event("switch %s -> %s" % (cur, target))
             self.state.save()
 
-    def kill_conns(self, node):
-        n = 0
-        for c in self.agy_conns():
-            ch = c.get("chains") or []
-            if ch and ch[0] == node:
-                self.api.request("DELETE", "/connections/" + c["id"])
-                n += 1
-        return n
-
     # ---- log feedback
     def check_log(self, cur):
+        # Draining streams may report errors after a switch. Only blame an unambiguous exit.
+        conns = self.agy_conns()
+        routes = {cur}
+        if conns is None:
+            routes.add(None)
+        for c in conns or ():
+            host = (c.get("metadata", {}).get("host") or "").lower()
+            if host and host not in ("daily-cloudcode-pa.googleapis.com", "cloudcode-pa.googleapis.com", "www.googleapis.com"):
+                continue
+            chains = c.get("chains") or []
+            routes.add(chains[0] if self.cfg["group"] in chains else None)
+        observed = routes | self.log_routes
+        self.log_routes = routes
         lines = self.tail.new_lines()
-        if clock() < self.ignore_logs_until:
-            return False
-        hits = [l for l in lines if BAD_LOG.search(l) and not any(x in l for x in LOG_NOISE)]
-        if not hits or not cur:
+        if observed != {cur}:
             return False
         now = clock()
+        loc = [l for l in lines if LOC_LOG.search(l)]
+        hits = loc or [l for l in lines if BAD_LOG.search(l) and not any(x in l for x in LOG_NOISE)]
+        if not hits or not cur:
+            return False
+        if not loc and now < self.outage_until:
+            return False                            # EOFs during a local outage say nothing about the node
         if self.dry_run:
-            log("[dry-run] log reports a stream failure on %s: %s" % (cur, hits[-1].strip()[-100:]))
+            log("[dry-run] log reports a %s on %s: %s" % ("region rejection" if loc else "stream failure", cur, hits[-1].strip()[-100:]))
             return False
         self.state.add_strike(cur, now)
         k = len(self.state.recent_strikes(cur, now))
         wait = min(self.cfg["penalty_seconds"] * 2 ** (k - 1), self.cfg["penalty_max_seconds"])
-        log("log reports stream failure (%d line(s)) -> node [%s] strike #%d, penalised %ds: %s" % (
+        if loc:
+            self.state.add_region(cur, now)
+            wait = max(wait, self.cfg["region_penalty_seconds"])
+        log("log reports %s (%d line(s)) -> node [%s] strike #%d, penalised %ds: %s" % (
+            "region rejection (HTTP 400 location not supported)" if loc else "stream failure",
             len(hits), cur, k, wait, hits[-1].strip()[-100:]))
         self.state.event("strike %s #%d: %s" % (cur, k, hits[-1].strip()[-90:]))
         self.state.save()
@@ -571,6 +658,28 @@ def _idle_hold(port, cap):
         return None, False
 
 
+def verify_generation(port, core_log):
+    """The isolated core has one listener and this CLI is its only inference client."""
+    token = os.urandom(12).hex()
+    proxy = "http://127.0.0.1:%d" % port
+    env = dict(os.environ)
+    for key in ("http_proxy", "https_proxy", "all_proxy", "no_proxy"):
+        value = "localhost,127.0.0.1,::1" if key == "no_proxy" else proxy
+        env[key] = env[key.upper()] = value
+    with tempfile.TemporaryDirectory(prefix="agy-generation-") as work:
+        result = subprocess.run(
+            ["agy", "--mode", "plan", "--sandbox", "--print-timeout", "60s", "--output-format", "text",
+             "--log-file", os.path.join(work, "cli.log"), "-p", "Reply with exactly " + token + ". Do not use tools."],
+            cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            timeout=75)
+    if result.returncode or result.stdout.strip() != token.encode():
+        return False
+    with open(core_log, encoding="utf8", errors="replace") as f:
+        return any("[TCP]" in line and re.search(r"--> (?:daily-)?cloudcode-pa\.googleapis\.com:443 using ", line)
+                   and line.rstrip().rstrip('"').endswith(" using " + VERIFICATION_EXIT)
+                   for line in f)
+
+
 def deep_profile(cfg, state, args):
     try:
         import yaml  # noqa: WPS433 - optional dependency
@@ -592,7 +701,15 @@ def deep_profile(cfg, state, args):
     with open(cfg_path, encoding="utf8") as f:
         live = yaml.safe_load(f)
     defs = {p["name"]: p for p in live.get("proxies", []) if isinstance(p, dict) and "name" in p}
-    names = [n for n, _ in members if n in defs][:args.max_nodes]
+    names = [n for n, _ in members if n in defs]
+    if args.verify_generation:
+        if args.verify_generation not in names or not shutil.which("agy"):
+            sys.exit("generation verification requires a group member defined under proxies and the agy CLI")
+        if args.cap < IDLE_PASS:
+            sys.exit("generation verification requires an idle cap of at least %ds" % IDLE_PASS)
+        names = [args.verify_generation]
+    else:
+        names = names[:args.max_nodes]
     skipped = [n for n, _ in members if n not in defs]
     if not names:
         sys.exit("none of the group's nodes are defined under 'proxies:' in %s (provider-only nodes are not supported)" % cfg_path)
@@ -612,25 +729,49 @@ def deep_profile(cfg, state, args):
                 except OSError:
                     pass
         ports = _free_ports(len(names))
-        conf = {"allow-lan": False, "mode": "global", "log-level": "warning", "ipv6": False,
+        conf = {"allow-lan": False, "mode": "global", "log-level": "info" if args.verify_generation else "warning", "ipv6": False,
                 "proxies": [defs[n] for n in names],
                 "dns": {"enable": True, "ipv6": False, "default-nameserver": resolvers, "nameserver": resolvers},
                 "rules": ["MATCH,DIRECT"],
                 "listeners": [{"name": "l%d" % i, "type": "mixed", "listen": "127.0.0.1", "port": p, "proxy": n}
                               for i, (n, p) in enumerate(zip(names, ports))]}
+        if args.verify_generation:
+            conf["proxies"] = [dict(defs[names[0]], name=VERIFICATION_EXIT)]
+            conf["listeners"][0]["proxy"] = VERIFICATION_EXIT
         cpath = os.path.join(tmp, "config.yaml")
         with open(cpath, "w", encoding="utf8") as f:
             yaml.safe_dump(conf, f, allow_unicode=True)
         os.chmod(cpath, 0o600)
-        proc = subprocess.Popen([binp, "-d", tmp, "-f", cpath], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        core_log = os.path.join(tmp, "core.log")
+        with open(core_log, "wb") as output:
+            proc = subprocess.Popen([binp, "-d", tmp, "-f", cpath], stdout=output, stderr=output)
         for _ in range(40):
             try:
                 socket.create_connection(("127.0.0.1", ports[0]), timeout=0.5).close()
                 break
             except OSError:
                 if proc.poll() is not None:
-                    sys.exit("isolated mihomo exited: %s" % proc.stderr.read().decode(errors="ignore")[-300:])
+                    sys.exit("isolated mihomo exited before its listener was ready")
                 time.sleep(0.25)
+        else:
+            sys.exit("isolated mihomo listener did not become ready")
+        if args.verify_generation:
+            receipt = state.generation_receipt(names[0])
+            seconds, _ = _idle_hold(ports[0], args.cap)
+            if seconds is None or seconds < IDLE_PASS:
+                receipt.unlink(missing_ok=True)
+                sys.exit("idle hold failed; no generation requested")
+            try:
+                verified = verify_generation(ports[0], core_log)
+            except (OSError, subprocess.TimeoutExpired):
+                verified = False
+            if not verified:
+                receipt.unlink(missing_ok=True)
+                sys.exit("generation or its isolated inference route could not be confirmed")
+            receipt.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            receipt.touch(mode=0o600)
+            print("Verified idle survival and a completed generation for this exit (valid for 24 hours).")
+            return
         print("probing %d node(s) through an isolated mihomo (idle cap %ds) ..." % (len(names), args.cap), flush=True)
         results = {}
 
@@ -716,13 +857,16 @@ def main():
     p.add_argument("--config", help="path of the guardian config.json (default: per-OS config dir)")
     p.add_argument("--once", action="store_true", help="run one cycle and exit")
     p.add_argument("--dry-run", action="store_true", help="probe and print decisions, change nothing")
-    p.add_argument("--verbose", action="store_true")
+    p.add_argument("-v", "--verbose", action="store_true")
     p.add_argument("--inject-fail", default="", help="testing: comma-separated node names forced to fail probes")
     p.add_argument("--cap", type=int, default=165, help="deep-profile: idle-hold cap in seconds")
     p.add_argument("--max-nodes", type=int, default=40, help="deep-profile: max nodes to test")
+    p.add_argument("--verify-generation", metavar="NODE", help="deep-profile: verify one exit with one real agy turn after its idle hold")
     p.add_argument("--mihomo-bin", help="deep-profile: path of the mihomo binary")
     p.add_argument("--runtime-config", dest="rc", help="deep-profile: the client's generated mihomo config")
     a = p.parse_args()
+    if a.verify_generation and a.command != "deep-profile":
+        p.error("--verify-generation is used with deep-profile")
 
     cfg = load_config(a.config)
     _, sdir = app_dirs()

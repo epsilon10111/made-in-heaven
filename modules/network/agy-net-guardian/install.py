@@ -82,8 +82,11 @@ def parse_profiles(text):
 
 
 def group_spec(group, exclude_regex):
+    # interval/lazy: the guardian does the real health-gating; this group's own check is only a fallback for when the
+    # guardian is not running. A subscription can have 40+ nodes, so check lazily (only while the group carries
+    # traffic) and not too often - frequent checks also make mihomo clear the guardian's pin sooner.
     return {"name": group, "type": "fallback", "include-all": True, "exclude-filter": exclude_regex,
-            "url": "https://www.googleapis.com/oauth2/v3/tokeninfo", "interval": 20, "timeout": 5000, "lazy": False}
+            "url": "https://www.googleapis.com/oauth2/v3/tokeninfo", "interval": 60, "timeout": 5000, "lazy": True}
 
 
 def rules_for(group, roots):
