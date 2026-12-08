@@ -138,6 +138,43 @@
       "uninstall": "Remove <PLUGINS_DIR>/visual-explainer (or disable visual-explainer in Antigravity UI)"
     },
     {
+      "id": "agy-net-pill",
+      "name": "agy-net-pill",
+      "category": "desktop-ux",
+      "sourceType": "bundled",
+      "recommended": false,
+      "recommendedWhen": "agy-net-guardian is installed and the user wants to see the current proxy exit and its health at a glance in the Antigravity title bar.",
+      "summary": "Title-bar capsule for Antigravity Desktop showing the proxy exit agy-guardian currently uses (green/amber/red, latency, hover details). Reads one whitelisted status file; no network, no IPC, no port. Backed-up app.asar patch with one-command restore.",
+      "summaryZh": "Antigravity 桌面端顶栏连接状态胶囊：显示守护进程当前选用的代理出口（绿/黄/红、延迟、悬停详情）。只读取一个白名单状态文件，不联网、不加 IPC、不开端口。改写 app.asar 前先备份，可一键还原。",
+      "sourcePath": "modules/desktop-ux/agy-net-pill",
+      "guide": "modules/desktop-ux/agy-net-pill/GUIDE.md",
+      "license": "MIT",
+      "platforms": ["linux"],
+      "experimentalPlatforms": ["macos", "windows"],
+      "prerequisites": [
+        "node>=18",
+        "agy-net-guardian >= 1.3.0 running (it writes the status file)",
+        "Electron asar-integrity fuse disabled (the installer checks and refuses otherwise)"
+      ],
+      "invasiveness": "desktop-ui-patch-or-cdp",
+      "requiresExplicitConsent": true,
+      "warning": "Rewrites Antigravity Desktop's app.asar (original backed up with its sha256). Never kill the host Antigravity app from inside a session; ask the user to quit and reopen it manually. An app update replaces the archive and removes the capsule; re-run --apply.",
+      "restartPolicy": "manual-app-restart",
+      "installTarget": "<Antigravity>/resources/app.asar (backup: ~/.local/state/agy-net-pill/app.asar.original)",
+      "installCommands": {
+        "plan": "node modules/desktop-ux/agy-net-pill/install.js",
+        "apply": "node modules/desktop-ux/agy-net-pill/install.js --apply"
+      },
+      "verifyChecks": [
+        "Run: node modules/desktop-ux/agy-net-pill/install.js --status (patched: true, recorded.matchesNow: true)",
+        "Run: cat ~/.local/state/agy-net-guardian/status.json (fresh ts; node names and numbers only)",
+        "After the user manually restarts Antigravity: the capsule appears left of the context meter in the title bar"
+      ],
+      "selfTest": "node --test modules/desktop-ux/agy-net-pill/tests/pill.test.js",
+      "secretScan": "python3 tools/check-no-secrets.py",
+      "uninstall": "node modules/desktop-ux/agy-net-pill/install.js --restore  (then restart Antigravity)"
+    },
+    {
       "id": "antigravity-context-viewer",
       "name": "antigravity-context-viewer",
       "category": "desktop-ux",
@@ -194,8 +231,8 @@
         "measure": "agy-guardian deep-profile"
       },
       "verifyChecks": [
-        "Run: agy-guardian status (eligible exit selected, or REJECT with routing paused)",
-        "Confirm Antigravity's language_server connections end in `Antigravity > <node>` (mihomo /connections)",
+        "Run: agy-guardian status (an eligible exit is selected; exits Google refused for their region are listed as shunned)",
+        "Confirm inference uses the managed selector and OAuth HTTPS follows the ordinary rules (mihomo /connections)",
         "Failover drill: agy-guardian run --once --dry-run -v --inject-fail <current-node> prints a different target",
         "After a multi-minute agent task, `stream reading error` count in language_server.log did not grow"
       ],

@@ -101,6 +101,7 @@ and only after I approve the plan install the `agy-net-guardian` module and veri
 | Module | Source | Capability | Runtime | Impact |
 | :--- | :---: | :--- | :---: | :---: |
 | **[`antigravity-context-viewer`](modules/upstream/antigravity-context-viewer.md)** | `UPSTREAM`<br>[elviscjn-cjn/antigravity-context-viewer](https://github.com/elviscjn-cjn/antigravity-context-viewer) · MIT | Desktop **context window meter**, model quota ring, tokens/sec telemetry, activity heatmap & optional Simplified Chinese UI localization | Git · Node ≥ 22.4 | ASAR patch (Win/Linux) or patchless `watch` (macOS) · Manual restart |
+| **[`agy-net-pill`](modules/desktop-ux/agy-net-pill/GUIDE.md)** | `BUNDLED`<br>MIT | **Title-bar capsule** showing the proxy exit `agy-net-guardian` uses right now (green / amber / red, latency, hover for health and shunned exits). Reads one whitelisted status file — no network, no IPC, no port. Styled like the context meter | Node ≥ 18 · `agy-net-guardian` ≥ 1.3.0 | Backed-up `app.asar` patch, one-command restore · **explicit consent** · Manual restart · Linux tested |
 
 ### `[NET]` Proxy Stability *(Opt-In · Disconnects Only)*
 
@@ -137,6 +138,8 @@ made-in-heaven/
 │   ├── skills/
 │   │   ├── literature-review/         # Offline HTML literature review generator
 │   │   └── apple-design/              # Fluid UI skill + preserved MIT LICENSE & UPSTREAM.md
+│   ├── desktop-ux/
+│   │   └── agy-net-pill/              # Title-bar proxy-exit capsule (installer, main + renderer parts, offline tests)
 │   ├── network/
 │   │   └── agy-net-guardian/          # Antigravity-only proxy guardian (installer, daemon, offline tests)
 │   │       ├── GUIDE.md               #   module card: install, config, selection logic, platform notes

@@ -92,8 +92,10 @@ class TextHelperTests(unittest.TestCase):
         self.assertEqual(g["exclude-filter"], "(?i)剩余|expire")
         rules = d["prepend-rules"]
         self.assertTrue(rules[0].endswith(",REJECT"))
-        self.assertIn("PROCESS-NAME,language_server,Antigravity", rules)
-        self.assertIn("PROCESS-PATH-REGEX,(?i)^C:\\\\Programs\\\\Antigravity,Antigravity", rules)
+        auth = "(NETWORK,TCP),(DST-PORT,443),(OR,(%s))" % ",".join(
+            "(DOMAIN,%s)" % h for h in I.G.AUTH_HOSTS)
+        for process in ("PROCESS-NAME,language_server", r"PROCESS-PATH-REGEX,(?i)^C:\\Programs\\Antigravity"):
+            self.assertIn("AND,((%s),(NOT,((AND,(%s))))),Antigravity" % (process, auth), rules)
         self.assertIn("DOMAIN,daily-cloudcode-pa.googleapis.com,Antigravity", rules)
 
     def test_conflict_detection_ignores_our_own_block(self):
@@ -272,7 +274,7 @@ class EndToEndTests(unittest.TestCase):
         st, rules = self.api.request("GET", "/rules")
         payloads = [x["payload"] + "->" + x["proxy"] for x in rules["rules"]]
         self.assertTrue(any(p.endswith("->REJECT") for p in payloads[:3]))
-        self.assertIn("language_server->Antigravity", payloads)
+        self.assertTrue(any(r["type"] == "AND" and r["proxy"] == "Antigravity" for r in rules["rules"]))
         self.assertIn("daily-cloudcode-pa.googleapis.com->Antigravity", payloads)
         # guardian installed + config written, local only
         self.assertTrue(os.access(os.path.join(self.bin, "agy-guardian"), os.X_OK))

@@ -8,7 +8,7 @@ never modified.
 What it does
   * probes every candidate node against the REAL Antigravity endpoints (auth + inference); a node is
     healthy only if both answer (a node that reaches one but not the other is a classic failure mode);
-  * tails Antigravity's language_server log; a mid-stream EOF / auth EOF immediately penalises the
+  * tails Antigravity's language_server log; a mid-stream EOF on an attributable inference route penalises the
     node in use (exponential back-off for repeat offenders, persisted across restarts) and fails over;
   * switches new connections after two failed probe rounds, leaving open streams to finish;
   * prefers exits with a recent verified generation and long idle hold, then ranks by idle survival;
@@ -37,7 +37,7 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 IS_WIN = os.name == "nt"
 
 
@@ -81,6 +81,7 @@ DEFAULTS = {
     "penalty_seconds": 90,         # base penalty after a log-reported stream failure
     "penalty_max_seconds": 21600,  # cap for the exponential back-off (6 h)
     "region_penalty_seconds": 21600,   # a region rejection is a property of the exit, not a blip: shun it for 6 h
+    "region_pause": False,         # True: ALSO stop all new Antigravity connections (REJECT) until `agy-guardian resume`
     "process_match": ["antigravity"],   # case-insensitive substrings of the process PATH
     "ignore_nodes_regex": "(?i)(剩余流量|套餐到期|到期|流量|官网|订阅|expire|traffic|remaining|official|website)",
     "order": [],                   # optional explicit priority list of node names (first = preferred)
@@ -90,6 +91,7 @@ DEFAULTS = {
 
 IDLE_PASS = 140     # seconds an idle TLS connection survived -> node is fine (Google's own LB cuts ~150 s)
 IDLE_FAIL = 120     # below this the node/route itself is cutting idle streams
+AUTH_HOSTS = ("accounts.google.com", "oauth2.googleapis.com", "openidconnect.googleapis.com", "www.googleapis.com")
 VERIFICATION_EXIT = "generation-check"
 STRIKE_WINDOW = 86400
 BAD_LOG = re.compile(r'stream reading error|googleapis\.com\S*"?: (?:unexpected )?EOF')
@@ -193,6 +195,11 @@ def detect_controller(cfg):
 
 def q(s):
     return urllib.parse.quote(s, safe="")
+
+
+def paused(state, cfg):
+    """The all-traffic pause is opt-in (`region_pause`). A stale latch file never blocks anything when it is off."""
+    return bool(cfg.get("region_pause")) and state.region_stop.exists()
 
 
 # --------------------------------------------------------------------------- state
@@ -305,6 +312,8 @@ class Guardian:
         self.hist, self.lat = {}, {}
         self.tail = LogTail(cfg.get("language_server_log") or default_ls_log())
         self.tail.new_lines()  # start watching before the first full probe round
+        if not cfg.get("region_pause") and not dry_run:
+            state.region_stop.unlink(missing_ok=True)      # a latch left by an older version must not block routing
         self.ignore_re = re.compile(cfg["ignore_nodes_regex"]) if cfg.get("ignore_nodes_regex") else None
         self.stop = threading.Event()
         self.last_state = None
@@ -339,7 +348,7 @@ class Guardian:
         if st != 200:
             return None
         subs = [s.lower() for s in self.cfg["process_match"]]
-        return [c for c in d.get("connections", [])
+        return [c for c in (d.get("connections") or [])        # mihomo returns null (not []) when nothing is open
                 if any(s in (c.get("metadata", {}).get("processPath") or "").lower() for s in subs)]
 
     # ---- scoring
@@ -424,7 +433,7 @@ class Guardian:
             return
         cur = g.get("now")
         self.check_log(cur)
-        if self.state.region_stop.exists():
+        if paused(self.state, self.cfg):
             self.select(cur, "REJECT")
             return
         names = [n for n, _ in members]
@@ -483,7 +492,7 @@ class Guardian:
                 target = best
 
         summary = " ".join("%s:%s" % (n, ("%dms" % self.lat[n]) if self.lat.get(n) else "X") for n in names[:12])
-        if self.state.region_stop.exists():
+        if paused(self.state, self.cfg):
             target = "REJECT"
         st = (cur, target)
         if self.verbose or st != self.last_state:
@@ -491,7 +500,48 @@ class Guardian:
                 cur, target, self.active, summary, " ..." if len(names) > 12 else ""))
         self.last_state = st
 
-        self.select(cur, target)
+        ok = self.select(cur, target)
+        self.publish(names, target if ok else cur, now)
+
+    def publish(self, names, selected, now):
+        """Write the one small file the Antigravity top-bar badge reads. Node names + numbers only: no server
+        address, credential, URL or path ever goes in it."""
+        if self.dry_run:
+            return
+        sel = selected
+        healthy = [n for n in names if self.healthy(n)]
+        shunned = [n for n in names if self.state.region.get(n) and now - self.state.region[n] < self.cfg["region_penalty_seconds"]]
+        if self.network_down:
+            level, reason = "bad", "local-network"
+        elif sel in (None, "REJECT"):
+            level, reason = "bad", "no-eligible-exit"
+        elif paused(self.state, self.cfg):
+            level, reason = "bad", "paused"
+        elif sel in shunned or self.penalty_until(sel, now) > now:
+            level, reason = "warn", "exit-cooling"
+        elif not self.healthy(sel):
+            level, reason = "warn", "probing"
+        else:
+            level, reason = "ok", ""
+        doc = {
+            "v": 1, "ts": int(now), "level": level, "reason": reason, "version": VERSION,
+            "selected": None if sel in (None, "REJECT") else sel,
+            "latency_ms": self.lat.get(sel) if sel in self.lat else None,
+            "tier": self.tier(sel, now) if sel in names else None,
+            "verified": bool(sel in names and self.state.verified(sel, now)),
+            "idle_s": (self.state.idle.get(sel) or {}).get("s") if sel in names else None,
+            "healthy": len(healthy), "total": len(names), "shunned": len(shunned),
+            "active": bool(self.active), "region_pause": paused(self.state, self.cfg),
+        }
+        try:
+            path = Path(self.state.path).parent / "status.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf8")
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, path)
+        except OSError as e:
+            log("cannot publish status: %s" % e)
 
     def select(self, cur, target):
         if self.dry_run or cur == target:
@@ -515,7 +565,7 @@ class Guardian:
             routes.add(None)
         for c in conns or ():
             host = (c.get("metadata", {}).get("host") or "").lower()
-            if host and host not in ("daily-cloudcode-pa.googleapis.com", "cloudcode-pa.googleapis.com", "www.googleapis.com"):
+            if host and host not in ("daily-cloudcode-pa.googleapis.com", "cloudcode-pa.googleapis.com"):
                 continue
             chains = c.get("chains") or []
             routes.add(chains[0] if self.cfg["group"] in chains else None)
@@ -525,15 +575,22 @@ class Guardian:
         now = clock()
         if any(LOC_LOG.search(line) for line in lines):
             if not self.dry_run:
-                self.state.region_stop.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-                self.state.region_stop.touch(mode=0o600)
-                if cur and cur != "REJECT" and observed == {cur}:
-                    self.state.add_region(cur, now)
-                log("generation rejected for region; routing paused until explicit resume")
+                attributed = bool(cur) and cur != "REJECT" and observed == {cur}
+                if attributed:
+                    self.state.add_region(cur, now)     # shunned for hours; the next cycle fails over to another exit
+                    log("region rejection on [%s]; shunned for %ds" % (cur, self.cfg["region_penalty_seconds"]))
+                    self.state.event("region rejection: shunned %s" % cur)
+                else:
+                    log("region rejection seen but the exit is ambiguous; nothing penalised")
+                if self.cfg.get("region_pause"):
+                    self.state.region_stop.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                    self.state.region_stop.touch(mode=0o600)
+                    log("routing paused until `agy-guardian resume`")
             return True
-        if observed != {cur} or cur == "REJECT" or self.state.region_stop.exists():
+        if observed != {cur} or cur == "REJECT" or paused(self.state, self.cfg):
             return False
-        hits = [l for l in lines if BAD_LOG.search(l) and not any(x in l for x in LOG_NOISE)]
+        hits = [l for l in lines if BAD_LOG.search(l) and not any(x in l for x in LOG_NOISE)
+                and not any("https://" + host + "/" in l for host in AUTH_HOSTS)]
         if not hits or not cur:
             return False
         if now < self.outage_until:
@@ -571,7 +628,7 @@ class Guardian:
                 st, g = self.api.request("GET", "/proxies/" + q(self.cfg["group"]))
                 if self.check_log(g.get("now") if st == 200 else None) and st == 200:
                     self.cycle(probe=False)
-                elif st == 200 and self.state.region_stop.exists() and g.get("now") != "REJECT":
+                elif st == 200 and paused(self.state, self.cfg) and g.get("now") != "REJECT":
                     self.cycle(probe=False)
             except Exception as e:  # noqa: BLE001
                 log("log check error: %r" % (e,))
@@ -715,7 +772,7 @@ def deep_profile(cfg, state, args):
     defs = {p["name"]: p for p in live.get("proxies", []) if isinstance(p, dict) and "name" in p}
     names = [n for n, _ in members if n in defs]
     if args.verify_generation:
-        if state.region_stop.exists():
+        if paused(state, cfg):
             sys.exit("generation verification is paused after a region rejection")
         if args.verify_generation not in names or not shutil.which("agy"):
             sys.exit("generation verification requires a group member defined under proxies and the agy CLI")
@@ -775,7 +832,7 @@ def deep_profile(cfg, state, args):
             if seconds is None or seconds < IDLE_PASS:
                 receipt.unlink(missing_ok=True)
                 sys.exit("idle hold failed; no generation requested")
-            if state.region_stop.exists():
+            if paused(state, cfg):
                 sys.exit("generation verification is paused after a region rejection")
             try:
                 verified = verify_generation(ports[0], core_log)
@@ -839,8 +896,12 @@ def cmd_status(api, cfg, state):
         sys.exit(err)
     now = clock()
     print("group=%s now=%s" % (cfg["group"], grp.get("now")))
-    if state.region_stop.exists():
+    if paused(state, cfg):
         print("paused after a generation region rejection; explicit resume required")
+    shunned = sorted(n for n, t in state.region.items() if now - t < cfg["region_penalty_seconds"])
+    if shunned:
+        print("shunned after a region rejection (%dh): %s" % (cfg["region_penalty_seconds"] // 3600, ", ".join(shunned[:12])
+                                                               + (" ..." if len(shunned) > 12 else "")))
     print("%-34s %-10s %-5s %-10s %s" % ("node", "type", "tier", "strikes24h", "idle-survival"))
     for n, t in members[:60]:
         idle = state.idle.get(n)
@@ -892,6 +953,12 @@ def main():
     if a.command == "deep-profile":
         return deep_profile(cfg, state, a)
     api, note = detect_controller(cfg)
+    if not api and a.command == "run" and not a.once:
+        # The proxy client may simply not be up yet (login order). Wait instead of crash-looping under systemd.
+        while not api:
+            log("%s - retrying in 5s" % note)
+            time.sleep(5)
+            api, note = detect_controller(cfg)
     if not api:
         sys.exit(note)
     if a.command == "status":

@@ -102,6 +102,7 @@
 | 模块 | 来源与协议 | 核心能力 | 前置依赖 | 侵入度 / 生效 |
 | :--- | :---: | :--- | :---: | :---: |
 | **[`antigravity-context-viewer`](modules/upstream/antigravity-context-viewer.md)** | `上游拉取`<br>[elviscjn-cjn/antigravity-context-viewer](https://github.com/elviscjn-cjn/antigravity-context-viewer) · MIT | Antigravity 桌面端**上下文窗口监控**、模型额度圆环、生成速度追踪、活跃热力图与可选简体中文界面汉化 | Git · Node ≥ 22.4 | ASAR 补丁（Win/Linux）或免改盘 `watch`（macOS）· 手动重启 |
+| **[`agy-net-pill`](modules/desktop-ux/agy-net-pill/GUIDE.md)** | `内置收录`<br>MIT | 在顶栏显示 `agy-net-guardian` 当前选用代理出口的**连接状态胶囊**（绿/黄/红、延迟，悬停看健康数与被屏蔽出口）。只读取一个白名单状态文件，不联网、不加 IPC、不开端口，样式与上下文圆环一致 | Node ≥ 18 · `agy-net-guardian` ≥ 1.3.0 | 改写 `app.asar`（先备份，一键还原）· **需明确同意** · 手动重启 · Linux 实测 |
 
 ### `[NET]` 网络稳定性（按需可选 · 仅代理断流时使用）
 
@@ -138,6 +139,8 @@ made-in-heaven/
 │   ├── skills/
 │   │   ├── literature-review/         # 离线 HTML 文献汇报生成器
 │   │   └── apple-design/              # 流体 UI 设计 Skill + 保留的原 MIT 证书与上游路径
+│   ├── desktop-ux/
+│   │   └── agy-net-pill/              # 顶栏代理出口状态胶囊（安装器、主进程与渲染层、离线测试）
 │   ├── network/
 │   │   └── agy-net-guardian/          # Antigravity 专用代理守护（安装器、守护进程、离线测试）
 │   │       ├── GUIDE.md               #   模块卡片：安装、配置、选线逻辑、平台说明

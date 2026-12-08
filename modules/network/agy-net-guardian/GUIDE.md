@@ -16,7 +16,7 @@ Root cause in the field: a streaming connection to Google is silently cut by a p
 | Piece | What it does |
 | :--- | :--- |
 | **Proxy group `Antigravity`** (mihomo `select`, `include-all`) | Contains *every* node of whatever subscription is active, minus info pseudo-nodes ("traffic left", "expires"). Switching subscriptions needs no edits. |
-| **Routing rules** (prepended) | Antigravity's processes (path derived from your running install) + `language_server` + the three Google endpoints go to that group. Everything else on your machine is untouched. UDP/443 to those endpoints is rejected so the client falls back to TCP. |
+| **Routing rules** (prepended) | Antigravity processes and the three managed Google endpoints use the selector. For TCP/443 to the OAuth hosts listed below, the processes follow the client’s existing routing rules. The language server uses TCP for the managed Google endpoints. |
 | **`agy-guardian`** (single Python file, stdlib only) | Probes the auth and inference endpoints and reads `language_server.log`. Switching the group moves new connections to the selected exit. Open connections can finish on the old exit. The selector retains its selection on exit. |
 | **`deep-profile`** | Starts a throw-away mihomo, holds an idle TLS connection to Google through each node (cap 165 s) and records which nodes cut idle streams. Nodes that survive are preferred forever (until the subscription changes). |
 | **systemd user service** (Linux) | Starts at login, restarts on crash. The selector keeps its last choice if the daemon stops. A fresh selector defaults to REJECT. |
@@ -60,7 +60,7 @@ agy-guardian status                      # group, current node, per-node tier / 
 agy-guardian profile                     # one-shot probe table of every node (auth/inference latency, 3 rounds)
 agy-guardian run --dry-run --once -v     # what would it decide right now? (changes nothing)
 agy-guardian release                     # select REJECT; the running guardian can reassess
-agy-guardian resume                      # explicitly resume after the region issue has been resolved
+agy-guardian resume                      # only needed with "region_pause": true: clear the pause
 journalctl --user -u agy-guardian -n 30 --no-pager -o cat
 ```
 
@@ -76,6 +76,8 @@ Windows: `%APPDATA%\agy-net-guardian\`). State: `~/.local/state/agy-net-guardian
 | `process_match` | `["antigravity"]` | process path substrings used to observe Antigravity connections |
 | `ignore_nodes_regex` | info-node words | pseudo-nodes excluded from probing and selection |
 | `penalty_seconds` / `penalty_max_seconds` | 90 / 21600 | exponential back-off for repeat offenders |
+| `region_penalty_seconds` | 21600 | how long an exit that Google refused for its region is shunned |
+| `region_pause` | `false` | `true` = also route all new connections to `REJECT` after any region rejection, until `agy-guardian resume` |
 
 ## How Selection Works (so you can predict it)
 
@@ -85,13 +87,34 @@ Windows: `%APPDATA%\agy-net-guardian\`). State: `~/.local/state/agy-net-guardian
 4. It **stays** on a healthy current node, and only moves to a better tier after that node has a full run of good probes
    (no flapping). A confirmed application error can trigger an immediate switch.
 5. When every endpoint fails in a round across multiple nodes, new connections go to `REJECT`. The guardian preserves existing connections and node histories. New connections can use an eligible exit after connectivity recovers.
-6. A generation error containing `User location is not supported` pauses the entire managed group. The guardian records the pause even when the failing exit is ambiguous. The pause survives a service restart and expired cooldowns. After resolving the access issue, run `agy-guardian resume` to restart normal selection. Background configuration 403s do not trigger this pause.
+6. A generation error containing `User location is not supported` means Google refused **that exit's region**. The guardian shuns the exit for 6 hours (`region_penalty_seconds`, persisted across restarts) and fails over to the next eligible exit; it never stops traffic for the other exits. If the failing exit cannot be identified (mixed routes) nothing is penalised. Set `"region_pause": true` to opt in to the old behaviour: also route every new connection to `REJECT` until `agy-guardian resume`. Background configuration 403s (`fetch_config … Detected location: CN`) do not trigger either.
 7. Transport failures penalise only an unambiguous exit. All fallback selections use the guardian's cooldown list. When every candidate is cooling down or unhealthy, the selector goes to `REJECT` and existing streams can finish. A client can continue using an already established connection.
+
+With `region_pause` enabled, HTTPS to exact hosts `accounts.google.com`, `oauth2.googleapis.com`, `openidconnect.googleapis.com` and `www.googleapis.com` still follows the ordinary proxy rules. This covers token refresh and user info. Mihomo matches the host and port. Startup calls such as `loadCodeAssist` on the same host as `streamGenerateContent` remain blocked. Check that a signed-in window reaches the workspace before declaring startup restored.
+
+**Google decides by exit IP, not by node name.** Observed: the same Hysteria2 nodes on AWS native IPs were accepted far more often than relay/data-centre exits that Google geolocates to a refused country (`Detected location: CN`). The guardian cannot see Google's verdict ahead of time; it learns from refusals. Put exits you trust first with `order`, and expect an exit that was fine yesterday to be refused today.
 
 
 ### Verify generation on one exit
 
 `agy-guardian deep-profile --verify-generation "<node>"` starts a temporary local mihomo with a listener for that exit. After the idle test passes, it uses your signed-in `agy` CLI for one real model turn in a temporary workspace. This consumes one request when you run it. The verifier requires the exact requested reply and an inference connection in the isolated core log. A successful check stores a private timestamp for that exit. Tier −1 appears in `agy-guardian status` on the next cycle. Ordinary health checks and request-start log lines cannot earn this tier.
+
+## Known Limit: Clash Verge 2.5.2 Does Not Expand `prepend-*` in the Global Merge.yaml
+
+The installer writes its group and rules as a managed block (`prepend-proxy-groups` / `prepend-rules`) in the global `Merge.yaml` and hot-applies them to the running core. On Clash Verge **2.5.2** the keys in that block are left as inert top-level keys when the config is regenerated (boot, subscription refresh), so the group is **gone after the next regeneration** and the guardian logs `group 'Antigravity' not found - waiting`. Check with `curl --unix-socket /tmp/verge/verge-mihomo.sock http://localhost/proxies/Antigravity`.
+
+Until the installer does this itself, apply the same group and rules from the profile **Script** (`profiles/Script.js`), which Verge does run on every regeneration. Append before `return config;`, replacing any existing group of the same name so its type is always `select` (a `fallback` group silently picks the first alive node and the guardian refuses to run on it):
+
+```js
+const agy = { name: "Antigravity", type: "select", proxies: ["REJECT"], "include-all": true,
+  "exclude-filter": "(?i)(剩余流量|套餐到期|到期|流量|官网|订阅|expire|traffic|remaining|official|website)" };
+const i = config["proxy-groups"].findIndex((g) => g && g.name === agy.name);
+if (i >= 0) config["proxy-groups"][i] = agy; else config["proxy-groups"].push(agy);
+const agyRules = [ /* the rules the installer prints: QUIC REJECT, process path, language_server, three Google hosts */ ];
+config.rules = [...agyRules, ...config.rules.filter((r) => !agyRules.includes(r))];
+```
+
+Validate with `mihomo -t` before relying on it, and keep the group defined in one place only.
 
 ## Migrating From a Hand-Built Setup
 

@@ -205,7 +205,8 @@ class GuardianTests(unittest.TestCase):
         self.assertEqual(self.state.recent_strikes("A", self.t[0]), [])
         self.append_log('E1202 14:00:01.000000 1 errorreport.go:282] agent executor error: generating and executing: transport error (InvalidArgument, HTTP 400): User location is not supported for the API use.')
         self.assertTrue(self.g.check_log("A"))             # a 400 means Google answered: that IS about this exit
-        self.assertTrue(self.state.region_stop.exists())
+        self.assertIn("A", self.state.region)              # so the exit is shunned for hours ...
+        self.assertFalse(self.state.region_stop.exists())  # ... without stopping every other exit
 
     def test_outage_ends_and_normal_failover_resumes(self):
         self.g.cycle()
@@ -233,26 +234,114 @@ class GuardianTests(unittest.TestCase):
         self.g.cycle()
         self.assertEqual(self.g.outage_until, 0.0)
 
-    def test_region_rejection_pauses_until_explicit_resume_including_after_restart(self):
+    def test_region_rejection_fails_over_to_another_exit_and_never_stops_traffic(self):
         self.g.cycle()
         self.g.tail.new_lines()
         self.fake.conn("agy-on-A", "A")
         self.append_log('E1202 18:00:35.432941 1 errorreport.go:282] agent executor error: generating and executing: transport error (InvalidArgument, HTTP 400): User location is not supported for the API use.: FAILED_PRECONDITION (code 400): User location is not supported for the API use.')
         self.assertTrue(self.g.check_log("A"))
         self.g.cycle(probe=False)
-        self.assertEqual(self.fake.now, "REJECT")
+        self.assertIn(self.fake.now, ("B", "C"))           # moved to a different exit, never REJECT
+        self.assertNotIn("REJECT", self.fake.puts)
         self.assertEqual(self.fake.deleted_conns, [])
-        self.t[0] += 86401
+        self.assertFalse(self.state.region_stop.exists())
+        self.t[0] += 86401                                  # a restart much later still honours the 6 h shunning window
         restarted = self.mod.Guardian(self.api, self.cfg, self.mod.State(self.state.path))
-        with mock.patch.object(restarted, "run_probes", side_effect=AssertionError("probe while paused")):
-            restarted.cycle()
+        restarted.cycle()
+        self.assertNotEqual(self.fake.now, "REJECT")
+
+    def test_opt_in_region_pause_still_works_and_resume_clears_it(self):
+        self.cfg["region_pause"] = True
+        g = self.mod.Guardian(self.api, self.cfg, self.state)
+        g.cycle()
+        g.tail.new_lines()
+        self.append_log('E1202 18:00:35.432941 1 errorreport.go:282] agent executor error: transport error (InvalidArgument, HTTP 400): User location is not supported for the API use.')
+        self.assertTrue(g.check_log("A"))
+        g.cycle(probe=False)
         self.assertEqual(self.fake.now, "REJECT")
+        self.assertTrue(self.state.region_stop.exists())
         with mock.patch.object(self.mod.sys, "argv", ["agy-guardian", "resume"]), mock.patch.object(
             self.mod, "app_dirs", return_value=(self.dir, self.dir)
         ), mock.patch.object(self.mod, "detect_controller", return_value=(self.api, "ok")):
             self.mod.main()
-        restarted.cycle()
+        g.cycle()
         self.assertIn(self.fake.now, self.fake.nodes)
+
+    def test_stale_latch_from_an_older_version_is_cleared_and_never_blocks(self):
+        self.state.region_stop.parent.mkdir(parents=True, exist_ok=True)
+        self.state.region_stop.touch()
+        g = self.mod.Guardian(self.api, self.cfg, self.state)   # region_pause is off by default
+        self.assertFalse(self.state.region_stop.exists())
+        g.cycle()
+        self.assertIn(self.fake.now, self.fake.nodes)
+
+    def test_ambiguous_region_rejection_penalises_nobody_and_keeps_routing(self):
+        self.g.cycle()
+        self.g.tail.new_lines()
+        self.fake.conn("login", "B")
+        self.fake.conns[-1]["metadata"]["host"] = "daily-cloudcode-pa.googleapis.com"
+        self.append_log("agent executor error: HTTP 400 User location is not supported")
+        self.assertTrue(self.g.check_log("A"))              # mixed routes: cannot tell which exit failed
+        self.assertEqual(self.state.region, {})
+        self.g.cycle(probe=False)
+        self.assertIn(self.fake.now, self.fake.nodes)
+
+    def test_null_connections_from_mihomo_do_not_crash_the_log_check(self):
+        self.fake.conns = None                              # mihomo sends "connections": null when nothing is open
+        self.assertEqual(self.g.agy_conns(), [])
+        self.g.cycle()
+        self.assertFalse(self.g.check_log("A"))
+
+    def test_status_file_is_published_for_the_top_bar_badge_and_leaks_nothing(self):
+        self.g.cycle()
+        doc = json.load(open(os.path.join(self.dir, "status.json"), encoding="utf8"))
+        self.assertEqual(doc["level"], "ok")
+        self.assertEqual(doc["selected"], "A")
+        self.assertEqual((doc["healthy"], doc["total"], doc["shunned"]), (3, 3, 0))
+        self.assertIsInstance(doc["latency_ms"], int)
+        self.assertEqual(oct(os.stat(os.path.join(self.dir, "status.json")).st_mode & 0o777), "0o600")
+        self.state.add_region("A", self.t[0])                 # the pinned exit gets refused by Google
+        self.g.cycle(probe=False)
+        doc = json.load(open(os.path.join(self.dir, "status.json"), encoding="utf8"))
+        self.assertEqual(doc["selected"], self.fake.now)
+        self.assertEqual(doc["shunned"], 1)
+        self.assertEqual(doc["level"], "ok")                  # it already moved to a clean exit
+        self.fake.down.update(self.fake.nodes)
+        self.g.cycle()
+        doc = json.load(open(os.path.join(self.dir, "status.json"), encoding="utf8"))
+        self.assertEqual((doc["level"], doc["reason"]), ("bad", "local-network"))
+        raw = open(os.path.join(self.dir, "status.json"), encoding="utf8").read()
+        for secret in ("http", "password", "uuid", self.dir):
+            self.assertNotIn(secret, raw.lower().replace("healthy", ""))
+
+    def test_dry_run_publishes_nothing(self):
+        g = self.mod.Guardian(self.api, self.cfg, self.state, dry_run=True)
+        g.cycle()
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "status.json")))
+
+    def test_run_waits_for_the_controller_instead_of_exiting(self):
+        calls = {"n": 0}
+
+        def flaky(cfg):
+            calls["n"] += 1
+            return (self.api, "ok") if calls["n"] >= 3 else (None, "no mihomo controller found")
+        with mock.patch.object(self.mod, "detect_controller", side_effect=flaky), \
+                mock.patch.object(self.mod.time, "sleep"), \
+                mock.patch.object(self.mod.sys, "argv", ["agy-guardian", "run", "--once", "--dry-run"]), \
+                mock.patch.object(self.mod, "app_dirs", return_value=(self.dir, self.dir)), \
+                mock.patch.object(self.mod, "load_config", return_value=self.cfg):
+            with self.assertRaises(SystemExit):
+                self.mod.main()
+        self.assertEqual(calls["n"], 1)                     # --once keeps the old fail-fast behaviour
+        calls["n"] = 0
+        with mock.patch.object(self.mod, "detect_controller", side_effect=flaky), \
+                mock.patch.object(self.mod.time, "sleep"), \
+                mock.patch.object(self.mod.Guardian, "run", lambda *a, **k: None), \
+                mock.patch.object(self.mod.sys, "argv", ["agy-guardian", "run"]), \
+                mock.patch.object(self.mod, "app_dirs", return_value=(self.dir, self.dir)), \
+                mock.patch.object(self.mod, "load_config", return_value=self.cfg):
+            self.mod.main()
+        self.assertEqual(calls["n"], 3)                     # the service waits until the client is up
 
     def test_region_rejected_node_is_shunned_for_hours_not_seconds(self):
         self.g.cycle()
@@ -315,6 +404,20 @@ class GuardianTests(unittest.TestCase):
         self.assertNotEqual(self.fake.now, "A")
         self.assertEqual(self.fake.deleted_conns, [])
 
+    def test_auth_on_ordinary_route_does_not_affect_generation_feedback(self):
+        self.g.cycle()
+        self.g.tail.new_lines()
+        self.fake.conn("login", "B")
+        self.fake.conns[-1]["metadata"]["host"] = "www.googleapis.com"
+        self.fake.conns[-1]["chains"] = ["B", "MainSelector"]
+        self.append_log('Get "https://www.googleapis.com/oauth2/v2/userinfo": EOF')
+        self.assertFalse(self.g.check_log("A"))
+        self.assertFalse(self.state.recent_strikes("A", self.t[0]))
+        self.append_log("agent executor error: HTTP 400 User location is not supported")
+        self.assertTrue(self.g.check_log("A"))
+        self.assertFalse(self.state.region_stop.exists())
+        self.assertIn("A", self.state.region)
+
     def test_late_errors_from_draining_streams_cannot_penalise_new_exit(self):
         self.g.cycle()
         self.g.tail.new_lines()
@@ -329,7 +432,7 @@ class GuardianTests(unittest.TestCase):
         self.append_log("agent executor error: HTTP 400 User location is not supported")
         self.assertTrue(self.g.check_log(self.fake.now))
         self.g.cycle(probe=False)
-        self.assertEqual(self.fake.now, "REJECT")
+        self.assertNotEqual(self.fake.now, "REJECT")        # keeps routing on a remaining exit
         self.assertEqual(self.state.region, {})  # mixed routes cannot identify the failing exit
 
     def test_region_cooldown_is_never_relaxed_to_pick_a_rejected_backup(self):
@@ -365,7 +468,8 @@ class GuardianTests(unittest.TestCase):
             return probe(nodes, **kwargs)
         with mock.patch.object(self.g, "run_probes", side_effect=while_probing):
             self.g.cycle()
-        self.assertEqual(self.fake.puts, ["REJECT"])
+        self.assertIn("A", self.state.region)               # the refused exit is shunned ...
+        self.assertEqual(self.fake.puts, ["B"])             # ... and traffic moves to the best remaining exit
 
     def test_recent_verified_generation_ranks_before_idle_alone_and_expires(self):
         self.state.idle = {"B": {"s": 165}, "C": {"s": 165}}

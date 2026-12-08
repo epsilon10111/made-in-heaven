@@ -29,7 +29,7 @@ Logs: Linux `~/.config/Antigravity/logs/` · macOS `~/Library/Application Suppor
 | :--- | :--- | :--- |
 | Agent step fails: **`Agent execution terminated due to error`** (with an Error ID), then retries | `run.go: Run: attempt N failed (stream reading error: unexpected EOF), retrying in Xs` and/or `Post ".../v1internal:streamGenerateContent?alt=sse": EOF` | The **streaming** connection was cut mid-flight. Network path problem (this playbook). |
 | App opens, then **closes by itself in ~10 s** | `Get "https://www.googleapis.com/oauth2/v2/userinfo": EOF` / `tokeninfo … EOF`, then `Got signal terminated` | The **auth** endpoint is unreachable through the current node (inference may still work). |
-| Every message fails within ~2 s, nothing streams | `agent executor error: … transport error (InvalidArgument, HTTP 400): User location is not supported for the API use.` (`FAILED_PRECONDITION`) | Google answered the generation request with a region rejection. Stop retries and check service eligibility. The guardian pauses new connections pending an explicit resume. |
+| Every message fails within ~2 s, nothing streams | `agent executor error: … transport error (InvalidArgument, HTTP 400): User location is not supported for the API use.` (`FAILED_PRECONDITION`) | Google answered the generation request with a region rejection of **that exit**. The guardian shuns the exit for 6 hours and fails over to the next eligible one. If every exit keeps being refused, the cause is not one node: check the exit IPs' geolocation (relay/data-centre ranges are refused more often than native ones) and the account's ToS country. |
 | Constant 403s in the log, app otherwise works | `PERMISSION_DENIED (code 403): Your location is not eligible … Detected location: CN` from `aicode.googleapis.com` (`fetchConfig`, `fetchLicenses`) | **Red herring for node choice.** Observed identical through exits in several countries; it is account/service-side and the app falls back to another config path. Only act on it if `streamGenerateContent` itself returns 403. |
 | Slow first token, occasional timeouts | `context deadline exceeded`, long gaps between `http_helpers.go: URL:` lines | Latency / packet loss; compare nodes with step 4. |
 
@@ -55,7 +55,7 @@ Compute **time from request start (`streamGenerateContent` line) to the EOF** pe
 
 - **Clustered around a constant** (e.g. many failures at 37–60 s, or ~110 s) ⇒ something on the path cuts *idle/long* streams at a fixed timer (CDN/WebSocket front-end, NAT, node timeout). Node-quality-independent: probing `generate_204` will look fine.
 - **Random** ⇒ flaky node or loss; fix by health-gated failover.
-- Failures only on `userinfo`/`tokeninfo` ⇒ selective blocking of one Google hostname by the node.
+- If only `userinfo` or `tokeninfo` fails, inspect the ordinary HTTPS route for `www.googleapis.com`. If OAuth answers but a paused client still cannot open a workspace, check `loadCodeAssist` on the shared inference host. Keep the region pause in effect during this check.
 
 ### Step 3 — Find out how Antigravity's traffic is actually routed (don't assume)
 
@@ -172,7 +172,9 @@ Design rule: **nothing node-specific is stored in this repository or in the prox
 - **Testing against live services/config.** See rule 4.
 - **Letting the proxy select an exit independently.** The managed group uses a selector whose first choice is `REJECT`. Only the guardian performs automatic failover, after checking cooldowns and health.
 - **Penalising every node during a local outage.** When every node fails, pause new connections, retain node histories and check Wi-Fi or uplink events. Restore routing when an eligible exit is healthy.
-- **Switching exits on a generation region rejection.** Pause the group, report the refusal and resolve the service access issue before explicitly resuming. Keep background configuration 403s separate.
+- **Switching exits on a generation region rejection without remembering it.** Shun the refused exit for hours (persist it across restarts) and move to another; do not hand traffic back to the same exit after 90 seconds. Pausing every exit on one rejection (`region_pause`) turns a per-exit problem into a total outage, so keep it opt-in. Keep background configuration 403s separate.
+- **Defining the managed group as `fallback`.** A fallback group silently picks the first alive member, which may be an exit the service refuses, and the guardian then refuses to run on a non-selector group. The group must be a `select` whose first choice is `REJECT`.
+- **Assuming the client expands `prepend-*` in the global Merge.yaml.** Clash Verge 2.5.2 leaves them as inert top-level keys. Apply the group and rules from the profile Script (`profiles/Script.js`) so they survive every regeneration.
 
 ## 6. Report Template (copy for the user)
 

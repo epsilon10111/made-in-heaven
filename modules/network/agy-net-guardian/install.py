@@ -89,8 +89,12 @@ def group_spec(group, exclude_regex):
 def rules_for(group, roots):
     rules = ["AND,((PROCESS-NAME,language_server),(NETWORK,UDP),(DST-PORT,443),(DOMAIN,%s)),REJECT" % h
              for h in QUIC_HOSTS]                                   # force TCP: QUIC to these hosts is rejected
-    rules += ["PROCESS-PATH-REGEX,(?i)^%s,%s" % (escape_re(r), group) for r in roots]
-    rules.append("PROCESS-NAME,language_server,%s" % group)
+    # OAuth HTTPS uses the client's ordinary rules, even when the managed selector is paused.
+    hosts = ",".join("(DOMAIN,%s)" % host for host in G.AUTH_HOSTS)
+    auth = "AND,((NETWORK,TCP),(DST-PORT,443),(OR,(%s)))" % hosts
+    processes = ["PROCESS-PATH-REGEX,(?i)^%s" % escape_re(root) for root in roots]
+    for process in processes + ["PROCESS-NAME,language_server"]:
+        rules.append("AND,((%s),(NOT,((%s)))),%s" % (process, auth, group))
     rules += ["DOMAIN,%s,%s" % (h, group) for h in QUIC_HOSTS]
     return rules
 
