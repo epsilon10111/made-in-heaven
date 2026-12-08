@@ -12,9 +12,9 @@ What it does
     node in use (exponential back-off for repeat offenders, persisted across restarts) and fails over;
   * switches new connections after two failed probe rounds, leaving open streams to finish;
   * prefers exits with a recent verified generation and long idle hold, then ranks by idle survival;
-  * releases its pin on exit so the proxy client's own fallback logic takes over again.
+  * pauses new connections on a generation region rejection until the operator resumes service.
 
-Subcommands:  run (default) | status | profile | deep-profile | release
+Subcommands:  run (default) | status | profile | deep-profile | release | resume
 Standard library only (deep-profile additionally needs PyYAML).
 """
 import argparse
@@ -37,7 +37,7 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 IS_WIN = os.name == "nt"
 
 
@@ -201,6 +201,7 @@ class State:
 
     def __init__(self, path):
         self.path = path
+        self.region_stop = Path(path).parent / "region-rejection.stop"
         self.strikes, self.idle, self.events, self.region = {}, {}, [], {}
         try:
             with open(path, encoding="utf8") as f:
@@ -303,12 +304,14 @@ class Guardian:
         self.dry_run, self.inject_fail, self.verbose = dry_run, set(inject_fail), verbose
         self.hist, self.lat = {}, {}
         self.tail = LogTail(cfg.get("language_server_log") or default_ls_log())
+        self.tail.new_lines()  # start watching before the first full probe round
         self.ignore_re = re.compile(cfg["ignore_nodes_regex"]) if cfg.get("ignore_nodes_regex") else None
         self.stop = threading.Event()
         self.last_state = None
         self.last_full = 0.0
         self.last_active = 0.0
         self.log_routes = set()
+        self.network_down = False
         self.outage_until = 0.0
         self.active = False
 
@@ -414,8 +417,22 @@ class Guardian:
                 log("%s - waiting" % err)
                 self.last_state = ("err", err)
             return
+        if g.get("type") != "Selector" or "REJECT" not in g.get("all", ()):
+            if self.last_state != "legacy":
+                log("upgrade the managed group to a selector with REJECT before running the guardian")
+            self.last_state = "legacy"
+            return
+        cur = g.get("now")
+        self.check_log(cur)
+        if self.state.region_stop.exists():
+            self.select(cur, "REJECT")
+            return
         names = [n for n, _ in members]
-        cur, fixed = g.get("now"), g.get("fixed") or ""
+        # A restored selector may point to a cooling exit. Block it before a slow full scan.
+        if probe and cur in names and self.penalty_until(cur, now) > now and not self.dry_run:
+            if not self.select(cur, "REJECT"):
+                return
+            cur = "REJECT"
         self.state.refresh_idle()
         if self.agy_conns() or self.tail.recently_modified():
             self.last_active = now
@@ -428,14 +445,15 @@ class Guardian:
             else:
                 top = sorted([n for n in names if self.healthy(n)], key=lambda n: self.key(n, now))
                 targets = list(dict.fromkeys(([cur] if cur in names else []) + top[:self.cfg["fast_set_size"]]
-                                             + [n for n in names if n not in self.hist]))
+                                             + [n for n in names if n not in self.hist])) or names
             # Probe without recording first: a round where EVERY node fails is the local network (Wi-Fi roam, DHCP,
             # uplink), not N proxy nodes dying at once, so those failures must not poison the per-node history.
             snapshot = {n: (list(d), self.lat.get(n)) for n, d in self.hist.items()}
             oks = self.run_probes(targets, record=True)
             if oks and not any(oks) and len(targets) < len(names):      # judge on ALL nodes, not a subset
                 oks += self.run_probes([n for n in names if n not in targets], record=True)
-            if oks and not any(oks) and len(names) >= 2:
+            self.network_down = bool(oks) and not any(oks) and len(names) >= 2
+            if self.network_down:
                 for n, (h, lat) in snapshot.items():                    # roll the blameless failures back
                     self.hist[n] = deque(h, maxlen=max(2, self.cfg["history"]))
                     self.lat[n] = lat
@@ -443,21 +461,21 @@ class Guardian:
                     if n not in snapshot:
                         self.hist.pop(n, None)
                 if now >= self.outage_until:
-                    log("every node failed this round -> treating as a local network outage; holding the current pin")
-                    self.state.event("local outage detected; holding pin")
+                    log("every node failed this round -> treating as a local network outage; pausing new connections")
+                    self.state.event("local outage detected; pausing new connections")
                 self.outage_until = now + OUTAGE_GRACE
 
-        def region_allowed(n):
-            return now >= self.state.region.get(n, float("-inf")) + self.cfg["region_penalty_seconds"]
-
+        self.check_log(cur)  # a denial or EOF may have arrived during the probes
         elig = [n for n in names if self.healthy(n) and self.penalty_until(n, now) <= now]
         history = self.hist.get(cur, ())
         failed_twice = len(history) >= 2 and not history[-1] and not history[-2]
         cur_ok = (cur in names and self.penalty_until(cur, now) <= now and not failed_twice
                   and cur not in self.inject_fail)
         best = min(elig, key=lambda n: self.key(n, now)) if elig else None
-        if not cur_ok:
-            target = best
+        if self.network_down:
+            target = "REJECT"
+        elif not cur_ok:
+            target = best or "REJECT"
         else:
             target = cur
             if (best and best != cur and self.healthy(cur) and self.full_good(best)
@@ -465,32 +483,28 @@ class Guardian:
                 target = best
 
         summary = " ".join("%s:%s" % (n, ("%dms" % self.lat[n]) if self.lat.get(n) else "X") for n in names[:12])
-        st = (cur, fixed, target)
+        if self.state.region_stop.exists():
+            target = "REJECT"
+        st = (cur, target)
         if self.verbose or st != self.last_state:
-            log("now=%s pinned=%s target=%s active=%s | %s%s" % (
-                cur, fixed or "-", target or "none-healthy", self.active, summary, " ..." if len(names) > 12 else ""))
+            log("now=%s target=%s active=%s | %s%s" % (
+                cur, target, self.active, summary, " ..." if len(names) > 12 else ""))
         self.last_state = st
 
-        if self.dry_run:
-            return
-        if target is None:
-            # Never release the pin here: handing Antigravity back to the client's global selection is how it ends
-            # up on a node that was never vetted for it. Staying put is strictly better than a blind fallback.
-            return
-        if clock() < self.outage_until and region_allowed(cur):
-            return
-        if fixed != target:
-            code, _ = self.api.request("PUT", "/proxies/" + q(self.cfg["group"]), {"name": target})
-            if code != 204:
-                log("could not change the group selection (HTTP %s)" % code)
-                return
-            if target == cur:
-                log("pinned %s (HTTP %s)" % (target, code))
-            else:
-                self.log_routes.add(cur)
-                log("%s -> %s (HTTP %s)" % (cur, target, code))
-                self.state.event("switch %s -> %s" % (cur, target))
-            self.state.save()
+        self.select(cur, target)
+
+    def select(self, cur, target):
+        if self.dry_run or cur == target:
+            return True
+        code, _ = self.api.request("PUT", "/proxies/" + q(self.cfg["group"]), {"name": target})
+        if code != 204:
+            log("could not change the group selection (HTTP %s)" % code)
+            return False
+        self.log_routes.add(cur)
+        log("%s -> %s (HTTP %s)" % (cur, target, code))
+        self.state.event("switch %s -> %s" % (cur, target))
+        self.state.save()
+        return True
 
     # ---- log feedback
     def check_log(self, cur):
@@ -508,35 +522,32 @@ class Guardian:
         observed = routes | self.log_routes
         self.log_routes = routes
         lines = self.tail.new_lines()
-        if observed != {cur}:
-            return False
         now = clock()
-        loc = [l for l in lines if LOC_LOG.search(l)]
-        hits = loc or [l for l in lines if BAD_LOG.search(l) and not any(x in l for x in LOG_NOISE)]
+        if any(LOC_LOG.search(line) for line in lines):
+            if not self.dry_run:
+                self.state.region_stop.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                self.state.region_stop.touch(mode=0o600)
+                if cur and cur != "REJECT" and observed == {cur}:
+                    self.state.add_region(cur, now)
+                log("generation rejected for region; routing paused until explicit resume")
+            return True
+        if observed != {cur} or cur == "REJECT" or self.state.region_stop.exists():
+            return False
+        hits = [l for l in lines if BAD_LOG.search(l) and not any(x in l for x in LOG_NOISE)]
         if not hits or not cur:
             return False
-        if not loc and now < self.outage_until:
+        if now < self.outage_until:
             return False                            # EOFs during a local outage say nothing about the node
         if self.dry_run:
-            log("[dry-run] log reports a %s on %s: %s" % ("region rejection" if loc else "stream failure", cur, hits[-1].strip()[-100:]))
+            log("[dry-run] log reports a stream failure on %s" % cur)
             return False
         self.state.add_strike(cur, now)
         k = len(self.state.recent_strikes(cur, now))
         wait = min(self.cfg["penalty_seconds"] * 2 ** (k - 1), self.cfg["penalty_max_seconds"])
-        if loc:
-            self.state.add_region(cur, now)
-            wait = max(wait, self.cfg["region_penalty_seconds"])
-        log("log reports %s (%d line(s)) -> node [%s] strike #%d, penalised %ds: %s" % (
-            "region rejection (HTTP 400 location not supported)" if loc else "stream failure",
-            len(hits), cur, k, wait, hits[-1].strip()[-100:]))
-        self.state.event("strike %s #%d: %s" % (cur, k, hits[-1].strip()[-90:]))
+        log("stream failure on [%s], strike #%d, penalised %ds" % (cur, k, wait))
+        self.state.event("stream failure: strike %s #%d" % (cur, k))
         self.state.save()
         return True
-
-    def release(self):
-        if not self.dry_run:
-            self.api.request("DELETE", "/proxies/" + q(self.cfg["group"]))
-            log("exit: released the pin")
 
     def run(self, once=False):
         for s in (signal.SIGTERM, signal.SIGINT):
@@ -558,11 +569,12 @@ class Guardian:
             self.stop.wait(1.5)
             try:
                 st, g = self.api.request("GET", "/proxies/" + q(self.cfg["group"]))
-                if st == 200 and self.check_log(g.get("now")):
+                if self.check_log(g.get("now") if st == 200 else None) and st == 200:
+                    self.cycle(probe=False)
+                elif st == 200 and self.state.region_stop.exists() and g.get("now") != "REJECT":
                     self.cycle(probe=False)
             except Exception as e:  # noqa: BLE001
                 log("log check error: %r" % (e,))
-        self.release()
 
 
 # --------------------------------------------------------------------------- deep-profile
@@ -703,6 +715,8 @@ def deep_profile(cfg, state, args):
     defs = {p["name"]: p for p in live.get("proxies", []) if isinstance(p, dict) and "name" in p}
     names = [n for n, _ in members if n in defs]
     if args.verify_generation:
+        if state.region_stop.exists():
+            sys.exit("generation verification is paused after a region rejection")
         if args.verify_generation not in names or not shutil.which("agy"):
             sys.exit("generation verification requires a group member defined under proxies and the agy CLI")
         if args.cap < IDLE_PASS:
@@ -761,6 +775,8 @@ def deep_profile(cfg, state, args):
             if seconds is None or seconds < IDLE_PASS:
                 receipt.unlink(missing_ok=True)
                 sys.exit("idle hold failed; no generation requested")
+            if state.region_stop.exists():
+                sys.exit("generation verification is paused after a region rejection")
             try:
                 verified = verify_generation(ports[0], core_log)
             except (OSError, subprocess.TimeoutExpired):
@@ -822,7 +838,9 @@ def cmd_status(api, cfg, state):
     if grp is None:
         sys.exit(err)
     now = clock()
-    print("group=%s now=%s pinned=%s" % (cfg["group"], grp.get("now"), grp.get("fixed") or "-"))
+    print("group=%s now=%s" % (cfg["group"], grp.get("now")))
+    if state.region_stop.exists():
+        print("paused after a generation region rejection; explicit resume required")
     print("%-34s %-10s %-5s %-10s %s" % ("node", "type", "tier", "strikes24h", "idle-survival"))
     for n, t in members[:60]:
         idle = state.idle.get(n)
@@ -853,7 +871,7 @@ def cmd_profile(api, cfg, state):
 
 def main():
     p = argparse.ArgumentParser(prog="agy-guardian", description=__doc__.split("\n\n")[0])
-    p.add_argument("command", nargs="?", default="run", choices=["run", "status", "profile", "deep-profile", "release"])
+    p.add_argument("command", nargs="?", default="run", choices=["run", "status", "profile", "deep-profile", "release", "resume"])
     p.add_argument("--config", help="path of the guardian config.json (default: per-OS config dir)")
     p.add_argument("--once", action="store_true", help="run one cycle and exit")
     p.add_argument("--dry-run", action="store_true", help="probe and print decisions, change nothing")
@@ -880,9 +898,16 @@ def main():
         return cmd_status(api, cfg, state)
     if a.command == "profile":
         return cmd_profile(api, cfg, state)
+    if a.command == "resume":
+        state.region_stop.unlink(missing_ok=True)
+        print("pause cleared; the running guardian will reassess eligibility")
+        return
     if a.command == "release":
-        api.request("DELETE", "/proxies/" + q(cfg["group"]))
-        print("released")
+        # Selectors keep their last exit. Never relinquish control to an arbitrary member.
+        code, _ = api.request("PUT", "/proxies/" + q(cfg["group"]), {"name": "REJECT"})
+        if code != 204:
+            sys.exit("could not release the selected exit")
+        print("selection released to REJECT; an active guardian may select an eligible exit")
         return
     Guardian(api, cfg, state, a.dry_run, [x for x in a.inject_fail.split(",") if x], a.verbose).run(a.once)
 

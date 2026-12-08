@@ -82,11 +82,8 @@ def parse_profiles(text):
 
 
 def group_spec(group, exclude_regex):
-    # interval/lazy: the guardian does the real health-gating; this group's own check is only a fallback for when the
-    # guardian is not running. A subscription can have 40+ nodes, so check lazily (only while the group carries
-    # traffic) and not too often - frequent checks also make mihomo clear the guardian's pin sooner.
-    return {"name": group, "type": "fallback", "include-all": True, "exclude-filter": exclude_regex,
-            "url": "https://www.googleapis.com/oauth2/v3/tokeninfo", "interval": 60, "timeout": 5000, "lazy": True}
+    # REJECT is the initial choice when mihomo has no saved selection or a selected node disappears.
+    return {"name": group, "type": "select", "proxies": ["REJECT"], "include-all": True, "exclude-filter": exclude_regex}
 
 
 def rules_for(group, roots):
@@ -162,6 +159,59 @@ def hot_insert(runtime_text, group, exclude_regex, roots):
 
 def hot_remove(runtime_text):
     return "\n".join(l for l in runtime_text.split("\n") if HOT_TAG not in l)
+
+
+def remove_materialized_prefix(text, merge_text):
+    """Verge may regenerate the runtime, expanding the managed prefix and discarding its comments."""
+    try:
+        import yaml
+    except ImportError:
+        raise ValueError("upgrading a regenerated managed config requires PyYAML")
+    match = BLOCK_RE.search(merge_text)
+    if not match:
+        raise ValueError("cannot identify the previous managed merge block")
+    try:
+        owned = yaml.safe_load(match.group())
+        runtime = yaml.safe_load(text)
+        sections = {k.value: v for k, v in yaml.compose(text).value}
+    except yaml.YAMLError:
+        raise ValueError("could not parse the managed configuration")
+    lines = text.splitlines(keepends=True)
+    edits = []
+    expected = runtime.copy()
+    for key in ("proxy-groups", "rules", "prepend-proxy-groups", "prepend-rules"):
+        if key.startswith("prepend-") and key not in sections:
+            continue
+        prefix = owned[key if key.startswith("prepend-") else "prepend-" + key]
+        seq = sections.get(key)
+        entries = runtime.get(key)
+        if not isinstance(entries, list) or not isinstance(seq, yaml.SequenceNode) or seq.flow_style:
+            raise ValueError("unexpected runtime layout for %s" % key)
+        indices = [i for i in range(len(entries)) if entries[i:i + len(prefix)] == prefix]
+        if len(indices) != 1:
+            raise ValueError("could not uniquely identify the managed entries in %s" % key)
+        first = indices[0]
+        after = first + len(prefix)
+        start = seq.value[first].start_mark.line
+        end = seq.value[after].start_mark.line if after < len(seq.value) else seq.end_mark.line
+        if (not seq.start_mark.line <= start < end <= seq.end_mark.line or
+                not re.match(r"^\s*-\s", lines[start])):
+            raise ValueError("cannot safely edit aliased or inline runtime entries")
+        # Remove the mirror key too when its entire value belonged to Verge's managed prefix.
+        if key.startswith("prepend-") and len(prefix) == len(seq.value):
+            start -= 1
+            if start < 0 or lines[start].strip() != key + ":":
+                raise ValueError("cannot safely remove the managed mirror")
+            del expected[key]
+        else:
+            expected[key] = entries[:first] + entries[after:] or None
+        edits.append((start, end))
+    for start, end in sorted(edits, reverse=True):
+        lines[start:end] = [line for line in lines[start:end] if not line.strip() or line.lstrip().startswith("#")]
+    stripped = "".join(lines)
+    if yaml.safe_load(stripped) != expected:
+        raise ValueError("removing managed entries would change unrelated settings")
+    return stripped
 
 
 # --------------------------------------------------------------------------- environment detection
@@ -316,11 +366,14 @@ def install(a):
     new_runtime = None
     if do_hot:
         try:
-            new_runtime = hot_insert(runtime_text, group, exclude, roots)
+            base_runtime = runtime_text
+            if grp and MARK_BEGIN in merge_text and HOT_TAG not in runtime_text:
+                base_runtime = remove_materialized_prefix(runtime_text, merge_text)
+            new_runtime = hot_insert(base_runtime, group, exclude, roots)
             r.step("hot-apply group + rules to %s and reload mihomo (backup first; validated with `mihomo -t` when available)" % runtime_path)
         except ValueError as e:
-            r.say("warn", "hot-apply skipped: %s. Re-apply your profile in the client's GUI instead." % e)
-            do_hot = False
+            r.say("CONFLICT", "hot-apply stopped: %s" % e)
+            return 2
     elif vdir:
         r.say("note", "hot-apply disabled: in Clash Verge click the profile once (re-apply) so the merge block takes effect")
 
@@ -343,9 +396,11 @@ def install(a):
         return 0
 
     # ---- execute
+    merge_backup = None
     if new_merge is not None:
         if os.path.exists(merge_path):
-            r.say("backup", backup(merge_path))
+            merge_backup = backup(merge_path)
+            r.say("backup", merge_backup)
         os.makedirs(os.path.dirname(merge_path), exist_ok=True)
         with open(merge_path, "w", encoding="utf8") as f:
             f.write(new_merge)
@@ -353,10 +408,19 @@ def install(a):
 
     if do_hot:
         ok = hot_apply(api, runtime_path, runtime_text, new_runtime, vdir, r)
+        if ok:
+            code, live = api.request("GET", "/proxies/" + G.q(group))
+            if code != 200 or live.get("type") != "Selector" or "REJECT" not in live.get("all", []):
+                r.say("FAILED", "managed selector was not activated; restoring previous configuration")
+                with open(runtime_path, "w", encoding="utf8") as f:
+                    f.write(runtime_text)
+                api.request("PUT", "/configs?force=true", {"path": runtime_path}, timeout=30)
+                ok = False
         if not ok:
-            return 4
-        if api.request("GET", "/proxies/" + G.q(group))[0] != 200:
-            r.say("FAILED", "group %r is not visible in mihomo after reload" % group)
+            if merge_backup:
+                shutil.copy2(merge_backup, merge_path)
+            elif new_merge is not None:
+                os.remove(merge_path)
             return 4
         r.say("done", "group %r is live in mihomo" % group)
 
@@ -372,7 +436,9 @@ def install(a):
                 conf = json.load(f)
         except ValueError:
             conf = {}
-    conf.update({"group": group, "process_match": ["antigravity"]})
+    original_conf = conf.copy() if os.path.exists(conf_path) else None
+    conf["group"] = group
+    conf.setdefault("process_match", ["antigravity"])
     if a.controller or conf.get("controller"):
         conf["controller"] = api.controller
     if a.secret:
@@ -380,8 +446,9 @@ def install(a):
     if runtime_path:
         conf["runtime_config"] = runtime_path
     os.makedirs(cdir, exist_ok=True)
-    with open(conf_path, "w", encoding="utf8") as f:
-        json.dump(conf, f, ensure_ascii=False, indent=2)
+    if conf != original_conf:
+        with open(conf_path, "w", encoding="utf8") as f:
+            json.dump(conf, f, ensure_ascii=False, indent=2)
     os.chmod(conf_path, 0o600)
     r.say("done", "guardian config written")
 
@@ -391,7 +458,8 @@ def install(a):
         os.makedirs(os.path.dirname(unit_path), exist_ok=True)
         with open(unit_path, "w", encoding="utf8") as f:
             f.write(unit)
-        for cmd in (["systemctl", "--user", "daemon-reload"], ["systemctl", "--user", "enable", "--now", "agy-guardian.service"]):
+        for cmd in (["systemctl", "--user", "daemon-reload"], ["systemctl", "--user", "enable", "agy-guardian.service"],
+                    ["systemctl", "--user", "restart", "agy-guardian.service"]):
             res = subprocess.run(cmd, capture_output=True, text=True)
             if res.returncode:
                 r.say("FAILED", "%s: %s" % (" ".join(cmd), res.stderr.strip()))
@@ -410,7 +478,7 @@ def hot_apply(api, runtime_path, old_text, new_text, vdir, r):
         if mih:
             res = subprocess.run([mih, "-t", "-d", vdir, "-f", tmp], capture_output=True, text=True)
             if res.returncode != 0:
-                r.say("FAILED", "mihomo rejected the new config; nothing applied: %s" % (res.stdout + res.stderr).strip()[-300:])
+                r.say("FAILED", "mihomo rejected the new config (exit %s)" % res.returncode)
                 return False
             r.say("done", "config validated by mihomo -t")
         else:
@@ -426,7 +494,7 @@ def hot_apply(api, runtime_path, old_text, new_text, vdir, r):
         with open(runtime_path, "w", encoding="utf8") as f:
             f.write(old_text)
         api.request("PUT", "/configs?force=true", {"path": runtime_path}, timeout=30)
-        r.say("FAILED", "reload returned HTTP %s %s; original config restored" % (code, body))
+        r.say("FAILED", "reload returned HTTP %s; original config restored" % code)
         return False
     r.say("done", "mihomo reloaded")
     return True

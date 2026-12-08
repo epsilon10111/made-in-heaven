@@ -29,7 +29,7 @@ Logs: Linux `~/.config/Antigravity/logs/` · macOS `~/Library/Application Suppor
 | :--- | :--- | :--- |
 | Agent step fails: **`Agent execution terminated due to error`** (with an Error ID), then retries | `run.go: Run: attempt N failed (stream reading error: unexpected EOF), retrying in Xs` and/or `Post ".../v1internal:streamGenerateContent?alt=sse": EOF` | The **streaming** connection was cut mid-flight. Network path problem (this playbook). |
 | App opens, then **closes by itself in ~10 s** | `Get "https://www.googleapis.com/oauth2/v2/userinfo": EOF` / `tokeninfo … EOF`, then `Got signal terminated` | The **auth** endpoint is unreachable through the current node (inference may still work). |
-| Every message fails within ~2 s, nothing streams | `agent executor error: … transport error (InvalidArgument, HTTP 400): User location is not supported for the API use.` (`FAILED_PRECONDITION`) | Google answered the generation request with a region rejection. Check which exit carried it and verify candidates individually using the isolated workflow in step 5b. |
+| Every message fails within ~2 s, nothing streams | `agent executor error: … transport error (InvalidArgument, HTTP 400): User location is not supported for the API use.` (`FAILED_PRECONDITION`) | Google answered the generation request with a region rejection. Stop retries and check service eligibility. The guardian pauses new connections pending an explicit resume. |
 | Constant 403s in the log, app otherwise works | `PERMISSION_DENIED (code 403): Your location is not eligible … Detected location: CN` from `aicode.googleapis.com` (`fetchConfig`, `fetchLicenses`) | **Red herring for node choice.** Observed identical through exits in several countries; it is account/service-side and the app falls back to another config path. Only act on it if `streamGenerateContent` itself returns 403. |
 | Slow first token, occasional timeouts | `context deadline exceeded`, long gaps between `http_helpers.go: URL:` lines | Latency / packet loss; compare nodes with step 4. |
 
@@ -170,10 +170,9 @@ Design rule: **nothing node-specific is stored in this repository or in the prox
 - **Treating "no errors for 20 minutes" as success** when the agent was idle.
 - **Editing the generated runtime config as the source of truth.** The client regenerates it. Persist in the merge file; hot-apply to the runtime only for immediacy.
 - **Testing against live services/config.** See rule 4.
-- **Assuming a pin sticks.** mihomo's `fallback` group clears a pinned node when *its own* health check marks that node dead; the guardian re-pins on its next cycle. A momentary `pinned=-` is normal.
-- **Treating "every node failed" as "every node is bad".** Five unrelated proxy nodes do not die in the same second; the local network does (campus Wi-Fi roaming between APs, DHCP restart, uplink loss). *Incident:* during a roam storm the guardian saw all nodes fail, released its pin, and Antigravity fell back to the user's global selection — a node that Google then rejected for region. Correct behaviour: a round where every node fails is a **local outage** → hold the current pin, do not penalise nodes, do not kill connections, do not record those failures in node history, and ignore EOFs in the log for a grace period. Check `journalctl` for `wpa_supplicant`/`NetworkManager` events at the same timestamps before blaming nodes, and suggest a wired link or a pinned AP.
-- **Releasing the pin when nothing looks healthy.** Handing traffic back to the global selection is worse than staying put: the global node was never vetted for Antigravity. Keep the pin.
-- **Applying outage logic to region rejections.** `HTTP 400 … location is not supported` means Google answered, so it is evidence about the *exit* even during a local outage; it always counts against the node in use.
+- **Letting the proxy select an exit independently.** The managed group uses a selector whose first choice is `REJECT`. Only the guardian performs automatic failover, after checking cooldowns and health.
+- **Penalising every node during a local outage.** When every node fails, pause new connections, retain node histories and check Wi-Fi or uplink events. Restore routing when an eligible exit is healthy.
+- **Switching exits on a generation region rejection.** Pause the group, report the refusal and resolve the service access issue before explicitly resuming. Keep background configuration 403s separate.
 
 ## 6. Report Template (copy for the user)
 

@@ -88,7 +88,7 @@ class TextHelperTests(unittest.TestCase):
         block = I.render_block("Antigravity", "(?i)剩余|expire", ["/opt/anti gravity", "C:\\Programs\\Antigravity"])
         d = yaml.safe_load(block)
         g = d["prepend-proxy-groups"][0]
-        self.assertEqual((g["name"], g["type"], g["include-all"]), ("Antigravity", "fallback", True))
+        self.assertEqual((g["name"], g["type"], g["include-all"]), ("Antigravity", "select", True))
         self.assertEqual(g["exclude-filter"], "(?i)剩余|expire")
         rules = d["prepend-rules"]
         self.assertTrue(rules[0].endswith(",REJECT"))
@@ -117,6 +117,26 @@ class TextHelperTests(unittest.TestCase):
     def test_hot_insert_refuses_unexpected_layout(self):
         with self.assertRaises(ValueError):
             I.hot_insert("rules: []\nproxy-groups: []\n", "G", "x", [])
+
+    def test_upgrade_preserves_unrelated_regenerated_verge_entries(self):
+        try:
+            import yaml
+        except ImportError:
+            self.skipTest("PyYAML unavailable")
+        old = {"name": "Antigravity", "type": "fallback", "include-all": True}
+        main = {"name": "Main", "type": "select", "proxies": ["DIRECT"]}
+        rule = "PROCESS-NAME,language_server,Antigravity"
+        managed = {"prepend-proxy-groups": [old], "prepend-rules": [rule]}
+        merge = I.MARK_BEGIN + "\n" + yaml.safe_dump(managed) + I.MARK_END + "\n"
+        runtime = dict(managed, rules=[rule, "MATCH,Main"])
+        runtime["proxy-groups"] = [main, old]
+        with self.assertRaises(ValueError):
+            I.remove_materialized_prefix(yaml.safe_dump(runtime), merge)  # shared YAML anchor
+        stripped = I.remove_materialized_prefix(yaml.safe_dump(json.loads(json.dumps(runtime))), merge)
+        self.assertEqual(yaml.safe_load(stripped), {"rules": ["MATCH,Main"], "proxy-groups": [main]})
+        runtime["proxy-groups"][1] = dict(old, timeout=1234)
+        with self.assertRaises(ValueError):
+            I.remove_materialized_prefix(yaml.safe_dump(runtime), merge)
 
     def test_regex_escape_is_valid_for_go_re2_style(self):
         self.assertEqual(I.escape_re("/a b/c.d+(x)"), "/a b/c\\.d\\+\\(x\\)")
@@ -246,8 +266,9 @@ class EndToEndTests(unittest.TestCase):
         # live in mihomo: group discovers the subscription's nodes and drops the info pseudo-node
         st, g = self.api.request("GET", "/proxies/Antigravity")
         self.assertEqual(st, 200)
-        self.assertEqual(g["type"], "Fallback")
-        self.assertEqual(g["all"], ["node-1", "node-2"])
+        self.assertEqual(g["type"], "Selector")
+        self.assertEqual(g["now"], "REJECT")
+        self.assertEqual(g["all"], ["REJECT", "node-1", "node-2"])
         st, rules = self.api.request("GET", "/rules")
         payloads = [x["payload"] + "->" + x["proxy"] for x in rules["rules"]]
         self.assertTrue(any(p.endswith("->REJECT") for p in payloads[:3]))
@@ -261,7 +282,7 @@ class EndToEndTests(unittest.TestCase):
         s = subprocess.run([sys.executable, "-I", os.path.join(self.bin, "agy-guardian"), "status"],
                            capture_output=True, text=True, env=dict(self.env, AGY_CONTROLLER="unix:" + self.sock), timeout=60)
         self.assertIn("group=Antigravity", s.stdout, s.stdout + s.stderr)
-        self.assertIn("node-1", s.stdout)
+        self.assertIn("now=REJECT", s.stdout)
         self.assertNotIn("剩余流量", s.stdout)
         # idempotent re-run
         r2 = self.run_install("--apply")
@@ -286,7 +307,7 @@ class EndToEndTests(unittest.TestCase):
         unit = self.read(os.path.join(self.units, "agy-guardian.service"))
         self.assertIn("ExecStart=%s -I %s run" % (sys.executable, os.path.join(self.bin, "agy-guardian")), unit)
         self.assertNotIn("{{", unit)                                     # template fully rendered
-        self.assertEqual(self.shim_calls(), ["--user daemon-reload", "--user enable --now agy-guardian.service"])
+        self.assertEqual(self.shim_calls(), ["--user daemon-reload", "--user enable agy-guardian.service", "--user restart agy-guardian.service"])
         u = self.run_install("--apply", "--uninstall", service=True)
         self.assertEqual(u.returncode, 0, u.stdout + u.stderr)
         self.assertFalse(os.path.exists(os.path.join(self.units, "agy-guardian.service")))

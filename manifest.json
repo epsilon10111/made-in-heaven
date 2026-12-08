@@ -181,7 +181,7 @@
       "prerequisites": [
         "python>=3.8",
         "mihomo-based proxy client with external controller enabled (Clash Verge Rev for full automation)",
-        "pyyaml (only for `agy-guardian deep-profile`)"
+        "pyyaml (for deep-profile and upgrading regenerated Verge configurations)"
       ],
       "invasiveness": "proxy-config-and-user-service",
       "requiresExplicitConsent": true,
@@ -194,7 +194,7 @@
         "measure": "agy-guardian deep-profile"
       },
       "verifyChecks": [
-        "Run: agy-guardian status (nodes listed, one pinned and healthy)",
+        "Run: agy-guardian status (eligible exit selected, or REJECT with routing paused)",
         "Confirm Antigravity's language_server connections end in `Antigravity > <node>` (mihomo /connections)",
         "Failover drill: agy-guardian run --once --dry-run -v --inject-fail <current-node> prints a different target",
         "After a multi-minute agent task, `stream reading error` count in language_server.log did not grow"

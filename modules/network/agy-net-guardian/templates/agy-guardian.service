@@ -6,7 +6,7 @@ After=network-online.target
 ExecStart={{PYTHON}} -I {{BIN}} run
 Restart=always
 RestartSec=3
-# The guardian releases its pin on SIGTERM, handing control back to the proxy client's own fallback logic.
+# The selector retains its last selection when the guardian stops.
 KillSignal=SIGTERM
 TimeoutStopSec=15
 

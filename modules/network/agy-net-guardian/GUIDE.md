@@ -15,17 +15,17 @@ Root cause in the field: a streaming connection to Google is silently cut by a p
 
 | Piece | What it does |
 | :--- | :--- |
-| **Proxy group `Antigravity`** (mihomo `fallback`, `include-all`) | Contains *every* node of whatever subscription is active, minus info pseudo-nodes ("traffic left", "expires"). Switching subscriptions needs no edits. |
+| **Proxy group `Antigravity`** (mihomo `select`, `include-all`) | Contains *every* node of whatever subscription is active, minus info pseudo-nodes ("traffic left", "expires"). Switching subscriptions needs no edits. |
 | **Routing rules** (prepended) | Antigravity's processes (path derived from your running install) + `language_server` + the three Google endpoints go to that group. Everything else on your machine is untouched. UDP/443 to those endpoints is rejected so the client falls back to TCP. |
-| **`agy-guardian`** (single Python file, stdlib only) | Probes the auth and inference endpoints and reads `language_server.log`. Switching the group moves new connections to the selected exit. Open connections can finish on the old exit. Releases its pin on exit. |
+| **`agy-guardian`** (single Python file, stdlib only) | Probes the auth and inference endpoints and reads `language_server.log`. Switching the group moves new connections to the selected exit. Open connections can finish on the old exit. The selector retains its selection on exit. |
 | **`deep-profile`** | Starts a throw-away mihomo, holds an idle TLS connection to Google through each node (cap 165 s) and records which nodes cut idle streams. Nodes that survive are preferred forever (until the subscription changes). |
-| **systemd user service** (Linux) | Starts at login, restarts on crash. If it is down, the `fallback` group still protects you (degraded: slower, no log feedback). |
+| **systemd user service** (Linux) | Starts at login, restarts on crash. The selector keeps its last choice if the daemon stops. A fresh selector defaults to REJECT. |
 
 ## Prerequisites
 
 - A **mihomo-based client with its external controller enabled** (Clash Verge Rev is automated; Clash Party / FlClash /
   bare mihomo work with `--controller http://127.0.0.1:PORT --secret …` but you paste the printed block yourself).
-- Python ≥ 3.8. `deep-profile` additionally needs PyYAML (`python3 -m pip install --user pyyaml`).
+- Python ≥ 3.8. `deep-profile` and upgrades of regenerated Verge configurations need PyYAML (`python3 -m pip install --user pyyaml`).
 - Antigravity routed through the proxy (TUN mode, or the process honouring the proxy). **Verify, do not assume** — see
   [`docs/network-debugging-playbook.md`](../../../docs/network-debugging-playbook.md) step 3.
 
@@ -59,7 +59,8 @@ subscription), `--no-hot-apply`, `--no-service`, `--bin-dir`, `--unit-dir`.
 agy-guardian status                      # group, current node, per-node tier / strikes / idle-survival, recent events
 agy-guardian profile                     # one-shot probe table of every node (auth/inference latency, 3 rounds)
 agy-guardian run --dry-run --once -v     # what would it decide right now? (changes nothing)
-agy-guardian release                     # drop the pin; the client's own fallback takes over
+agy-guardian release                     # select REJECT; the running guardian can reassess
+agy-guardian resume                      # explicitly resume after the region issue has been resolved
 journalctl --user -u agy-guardian -n 30 --no-pager -o cat
 ```
 
@@ -83,15 +84,10 @@ Windows: `%APPDATA%\agy-net-guardian\`). State: `~/.local/state/agy-net-guardian
 3. Tier **−1** has a verified generation and an idle hold of at least 140 s in the last 24 hours. A later strike, region rejection or failed idle measurement invalidates the preference. The remaining tiers use idle survival (0 for ≥ 140 s, 1 for unknown or borderline, 2 for < 120 s), with a penalty of three tiers for recent strikes. Ties use your `order`, then latency.
 4. It **stays** on a healthy current node, and only moves to a better tier after that node has a full run of good probes
    (no flapping). A confirmed application error can trigger an immediate switch.
-5. **A round where every node fails is a local network outage** (Wi-Fi roam, DHCP restart, uplink loss), not N dead
-   nodes. The guardian then **holds the current pin**: no penalties, no connection kills, those failures are not
-   written to node history, and log EOFs are ignored for 90 s. It never releases the pin just because nothing looks
-   healthy — handing Antigravity back to the client's global selection would put it on a node that was never vetted
-   (and some exits are rejected by Google for generation with `HTTP 400 … User location is not supported`).
-6. **Region rejections count against the node**: a `User location is not supported` line in the log penalises the node
-   in use and fails over immediately — even during an outage, because Google answered. The `fetch_config … Detected
-   location: CN` 403 lines are a different, harmless message and are not treated as a signal.
-7. Old streams and HTTP/2 connections can outlive a switch. When connection observations span multiple possible exits, the guardian skips that batch of log errors. A region cooldown excludes the exit even when all other candidates are penalised. If no eligible backup exists, the guardian holds its selection.
+5. When every endpoint fails in a round across multiple nodes, new connections go to `REJECT`. The guardian preserves existing connections and node histories. New connections can use an eligible exit after connectivity recovers.
+6. A generation error containing `User location is not supported` pauses the entire managed group. The guardian records the pause even when the failing exit is ambiguous. The pause survives a service restart and expired cooldowns. After resolving the access issue, run `agy-guardian resume` to restart normal selection. Background configuration 403s do not trigger this pause.
+7. Transport failures penalise only an unambiguous exit. All fallback selections use the guardian's cooldown list. When every candidate is cooling down or unhealthy, the selector goes to `REJECT` and existing streams can finish. A client can continue using an already established connection.
+
 
 ### Verify generation on one exit
 
@@ -130,7 +126,7 @@ test nodes defined under `proxies:`; the guardian then learns from probes and fa
 
 ## Verify
 
-1. `agy-guardian status` lists your nodes; `now` / `pinned` is a healthy node.
+1. `agy-guardian status` lists your nodes; `now` names the selected exit or `REJECT` while new connections are paused.
 2. `curl --unix-socket <controller> http://localhost/connections` (or the client's UI) shows Antigravity's
    `language_server` connections ending in `… > Antigravity > <node>`.
 3. Failover drill: `agy-guardian run --once --dry-run -v --inject-fail <current-node>` prints a different target.

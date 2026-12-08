@@ -39,7 +39,7 @@ class FakeMihomo:
         self.nodes = {"A": 50, "B": 30, "C": 100}            # name -> latency (ms)
         self.down = set()                                    # nodes that time out
         self.auth_blocked = set()                            # nodes that answer inference but not auth
-        self.now, self.fixed = "A", ""
+        self.now = "A"
         self.conns = []
         self.deleted_conns, self.puts, self.deletes = [], [], []
         outer = self
@@ -79,7 +79,7 @@ class FakeMihomo:
                 n = int(self.headers.get("Content-Length", 0))
                 body = json.loads(self.rfile.read(n) or b"{}")
                 if self.path.endswith("/" + outer.GROUP):
-                    outer.fixed = outer.now = body["name"]
+                    outer.now = body["name"]
                     outer.puts.append(body["name"])
                     return self._send(204)
                 self._send(404)
@@ -91,7 +91,7 @@ class FakeMihomo:
                     outer.conns = [c for c in outer.conns if c["id"] != cid]
                     return self._send(204)
                 if self.path.endswith("/" + outer.GROUP):
-                    outer.fixed = ""
+                    outer.now = "REJECT"
                     outer.deletes.append(1)
                     return self._send(204)
                 self._send(404)
@@ -107,8 +107,9 @@ class FakeMihomo:
         p["剩余流量：1GB"] = {"type": "Hysteria2"}            # airport info pseudo-node
         p["DIRECT"] = {"type": "Direct"}
         p["MainSelector"] = {"type": "Selector", "all": list(self.nodes)}
-        p[self.GROUP] = {"type": "Fallback", "now": self.now, "fixed": self.fixed,
-                         "all": list(self.nodes) + ["剩余流量：1GB", "DIRECT", "MainSelector"]}
+        p["REJECT"] = {"type": "Reject"}
+        p[self.GROUP] = {"type": "Selector", "now": self.now,
+                         "all": ["REJECT"] + list(self.nodes) + ["剩余流量：1GB", "DIRECT", "MainSelector"]}
         return p
 
     def conn(self, cid, node, path="/home/u/.local/opt/antigravity/resources/bin/language_server"):
@@ -156,7 +157,7 @@ class GuardianTests(unittest.TestCase):
     # ---- selection
     def test_first_cycle_pins_the_healthy_current_node(self):
         self.g.cycle()
-        self.assertEqual(self.fake.fixed, "A")           # stability: keep the client's healthy choice
+        self.assertEqual(self.fake.now, "A")           # stability: keep the client's healthy choice
 
     def test_two_consecutive_failures_switch_new_connections_and_preserve_open_streams(self):
         self.g.cycle()
@@ -165,14 +166,14 @@ class GuardianTests(unittest.TestCase):
         self.fake.conn("agy-on-C", "C")
         self.fake.down.add("A")
         self.g.cycle()
-        self.assertEqual(self.fake.fixed, "A")
+        self.assertEqual(self.fake.now, "A")
         self.fake.down.clear()
         self.g.cycle()
         self.fake.down.add("A")
         self.g.cycle()
-        self.assertEqual(self.fake.fixed, "A")
+        self.assertEqual(self.fake.now, "A")
         self.g.cycle()
-        self.assertEqual(self.fake.fixed, "B")           # B is faster than C
+        self.assertEqual(self.fake.now, "B")           # B is faster than C
         self.assertEqual(self.fake.deleted_conns, [])
         self.assertEqual(len(self.fake.conns), 3)
 
@@ -180,16 +181,16 @@ class GuardianTests(unittest.TestCase):
         self.fake.auth_blocked.add("A")
         self.g.cycle()
         self.g.cycle()
-        self.assertNotEqual(self.fake.fixed, "A")
-        self.assertIn(self.fake.fixed, ("B", "C"))
+        self.assertNotEqual(self.fake.now, "A")
+        self.assertIn(self.fake.now, ("B", "C"))
 
-    def test_total_failure_is_a_local_outage_and_never_releases_or_shuffles(self):
+    def test_total_failure_blocks_new_connections_and_preserves_old_streams(self):
         self.g.cycle()
-        self.assertEqual(self.fake.fixed, "A")
+        self.assertEqual(self.fake.now, "A")
         self.fake.conn("agy-on-A", "A")
         self.fake.down.update(self.fake.nodes)
         self.g.cycle()
-        self.assertEqual(self.fake.fixed, "A")            # pin kept: releasing would hand traffic to an unvetted node
+        self.assertEqual(self.fake.now, "REJECT")
         self.assertEqual(self.fake.deletes, [])
         self.assertEqual(self.fake.deleted_conns, [])     # and no connection is killed mid-outage
         self.assertGreater(self.g.outage_until, self.t[0])
@@ -204,7 +205,7 @@ class GuardianTests(unittest.TestCase):
         self.assertEqual(self.state.recent_strikes("A", self.t[0]), [])
         self.append_log('E1202 14:00:01.000000 1 errorreport.go:282] agent executor error: generating and executing: transport error (InvalidArgument, HTTP 400): User location is not supported for the API use.')
         self.assertTrue(self.g.check_log("A"))             # a 400 means Google answered: that IS about this exit
-        self.assertEqual(len(self.state.recent_strikes("A", self.t[0])), 1)
+        self.assertTrue(self.state.region_stop.exists())
 
     def test_outage_ends_and_normal_failover_resumes(self):
         self.g.cycle()
@@ -214,16 +215,16 @@ class GuardianTests(unittest.TestCase):
         self.fake.down.add("A")                            # A is really bad, others recovered
         self.t[0] += 120                                   # outage grace has passed
         self.g.cycle()
-        self.assertEqual(self.fake.fixed, "A")
+        self.assertIn(self.fake.now, ("B", "C"))
         self.g.cycle()
-        self.assertNotEqual(self.fake.fixed, "A")
+        self.assertIn(self.fake.now, ("B", "C"))
 
     def test_partial_failure_is_not_an_outage(self):
         self.g.cycle()
         self.fake.down.update({"A", "B"})
         self.g.cycle()
         self.g.cycle()
-        self.assertEqual(self.fake.fixed, "C")
+        self.assertEqual(self.fake.now, "C")
         self.assertEqual(self.g.outage_until, 0.0)
 
     def test_single_node_group_is_never_called_an_outage(self):
@@ -232,15 +233,26 @@ class GuardianTests(unittest.TestCase):
         self.g.cycle()
         self.assertEqual(self.g.outage_until, 0.0)
 
-    def test_region_rejection_in_log_penalises_node_and_fails_over(self):
+    def test_region_rejection_pauses_until_explicit_resume_including_after_restart(self):
         self.g.cycle()
         self.g.tail.new_lines()
         self.fake.conn("agy-on-A", "A")
         self.append_log('E1202 18:00:35.432941 1 errorreport.go:282] agent executor error: generating and executing: transport error (InvalidArgument, HTTP 400): User location is not supported for the API use.: FAILED_PRECONDITION (code 400): User location is not supported for the API use.')
         self.assertTrue(self.g.check_log("A"))
         self.g.cycle(probe=False)
-        self.assertNotEqual(self.fake.fixed, "A")
+        self.assertEqual(self.fake.now, "REJECT")
         self.assertEqual(self.fake.deleted_conns, [])
+        self.t[0] += 86401
+        restarted = self.mod.Guardian(self.api, self.cfg, self.mod.State(self.state.path))
+        with mock.patch.object(restarted, "run_probes", side_effect=AssertionError("probe while paused")):
+            restarted.cycle()
+        self.assertEqual(self.fake.now, "REJECT")
+        with mock.patch.object(self.mod.sys, "argv", ["agy-guardian", "resume"]), mock.patch.object(
+            self.mod, "app_dirs", return_value=(self.dir, self.dir)
+        ), mock.patch.object(self.mod, "detect_controller", return_value=(self.api, "ok")):
+            self.mod.main()
+        restarted.cycle()
+        self.assertIn(self.fake.now, self.fake.nodes)
 
     def test_region_rejected_node_is_shunned_for_hours_not_seconds(self):
         self.g.cycle()
@@ -260,21 +272,20 @@ class GuardianTests(unittest.TestCase):
         self.append_log('W1202 17:57:44.581730 1 aicode_fallback.go:117] AICode request for fetch_config failed (PERMISSION_DENIED (code 403): Your location is not eligible for this service at this time. Detected location: CN.); falling back to CCPA')
         self.assertFalse(self.g.check_log("A"))
 
-    def test_no_healthy_node_outside_an_outage_still_keeps_the_pin(self):
+    def test_no_healthy_node_outside_an_outage_rejects_new_connections(self):
         self.g.cycle()
         self.g.hist = {n: self.mod.deque([False, False], maxlen=6) for n in "ABC"}
         self.g.penalty_until = lambda n, now: 0
-        g, members, _ = self.g.members()
         self.g.cycle(probe=False)
-        self.assertEqual(self.fake.fixed, "A")
+        self.assertEqual(self.fake.now, "REJECT")
 
     def test_idle_survival_tier_beats_latency_but_only_after_stable_history(self):
         self.state.idle = {"C": {"s": 165, "cap": True}, "B": {"s": 50, "cap": False}}
         self.g.cycle()
-        self.assertEqual(self.fake.fixed, "A")           # not promoted on a single good probe
+        self.assertEqual(self.fake.now, "A")           # not promoted on a single good probe
         for _ in range(6):
             self.g.cycle()
-        self.assertEqual(self.fake.fixed, "C")           # tier 0 (idle-proof) wins
+        self.assertEqual(self.fake.now, "C")           # tier 0 (idle-proof) wins
         self.assertEqual(self.fake.deleted_conns, [])    # an upgrade must not cut live connections
 
     def test_idle_failing_node_is_last_resort(self):
@@ -282,7 +293,7 @@ class GuardianTests(unittest.TestCase):
         self.fake.down.add("A")
         self.g.cycle()
         self.g.cycle()
-        self.assertEqual(self.fake.fixed, "C")           # B is fastest but cuts idle streams
+        self.assertEqual(self.fake.now, "C")           # B is fastest but cuts idle streams
 
     def test_order_hint_breaks_ties(self):
         self.cfg["order"] = ["C", "B"]
@@ -290,7 +301,7 @@ class GuardianTests(unittest.TestCase):
         self.fake.down.add("A")
         self.g.cycle()
         self.g.cycle()
-        self.assertEqual(self.fake.fixed, "C")
+        self.assertEqual(self.fake.now, "C")
 
     # ---- log feedback
     def test_log_failure_penalises_current_node_and_fails_over(self):
@@ -301,7 +312,7 @@ class GuardianTests(unittest.TestCase):
         self.assertTrue(self.g.check_log("A"))
         self.assertEqual(len(self.state.recent_strikes("A", self.t[0])), 1)
         self.g.cycle(probe=False)
-        self.assertNotEqual(self.fake.fixed, "A")
+        self.assertNotEqual(self.fake.now, "A")
         self.assertEqual(self.fake.deleted_conns, [])
 
     def test_late_errors_from_draining_streams_cannot_penalise_new_exit(self):
@@ -311,16 +322,15 @@ class GuardianTests(unittest.TestCase):
         self.fake.down.add("A")
         self.g.cycle()
         self.g.cycle()
-        self.assertEqual(self.fake.fixed, "B")
+        self.assertEqual(self.fake.now, "B")
         self.append_log('W1202 14:00:01.000000 1 x.go:1] Get "https://www.googleapis.com/oauth2/v2/userinfo": EOF')
-        self.assertFalse(self.g.check_log(self.fake.fixed))
+        self.assertFalse(self.g.check_log(self.fake.now))
         self.t[0] += 60
         self.append_log("agent executor error: HTTP 400 User location is not supported")
-        self.assertFalse(self.g.check_log(self.fake.fixed))
-        self.fake.conns.clear()
-        self.g.check_log(self.fake.fixed)
-        self.append_log('W1202 14:00:11.000000 1 x.go:1] Get "https://www.googleapis.com/oauth2/v2/userinfo": EOF')
-        self.assertTrue(self.g.check_log(self.fake.fixed))
+        self.assertTrue(self.g.check_log(self.fake.now))
+        self.g.cycle(probe=False)
+        self.assertEqual(self.fake.now, "REJECT")
+        self.assertEqual(self.state.region, {})  # mixed routes cannot identify the failing exit
 
     def test_region_cooldown_is_never_relaxed_to_pick_a_rejected_backup(self):
         self.g.cycle()
@@ -329,7 +339,33 @@ class GuardianTests(unittest.TestCase):
         self.fake.down.add("A")
         self.g.cycle()
         self.g.cycle()
-        self.assertEqual(self.fake.puts, ["A"])
+        self.assertEqual(self.fake.puts, ["REJECT"])
+
+    def test_transport_cooldowns_block_all_new_connections_until_a_healthy_exit_expires(self):
+        self.g.cycle()
+        self.fake.conn("open", "A")
+        for n in self.fake.nodes:
+            self.state.add_strike(n, self.t[0])
+        self.g.cycle()
+        self.assertEqual(self.fake.now, "REJECT")
+        self.t[0] += 45
+        for n in ("A", "B"):
+            self.state.add_strike(n, self.t[0])
+        self.t[0] += 46
+        self.g.cycle()
+        self.assertEqual(self.fake.now, "C")
+        self.assertEqual(self.fake.deleted_conns, [])
+
+    def test_region_refusal_during_probes_preempts_a_pending_switch(self):
+        self.fake.down.add("A")
+        self.g.cycle()
+        probe = self.g.run_probes
+        def while_probing(nodes, **kwargs):
+            self.append_log("agent executor error: HTTP 400 User location is not supported")
+            return probe(nodes, **kwargs)
+        with mock.patch.object(self.g, "run_probes", side_effect=while_probing):
+            self.g.cycle()
+        self.assertEqual(self.fake.puts, ["REJECT"])
 
     def test_recent_verified_generation_ranks_before_idle_alone_and_expires(self):
         self.state.idle = {"B": {"s": 165}, "C": {"s": 165}}
@@ -340,7 +376,7 @@ class GuardianTests(unittest.TestCase):
         self.fake.down.add("A")
         self.g.cycle()
         self.g.cycle()
-        self.assertEqual(self.fake.fixed, "C")
+        self.assertEqual(self.fake.now, "C")
         self.assertEqual(self.g.tier("C", self.t[0] + 86400), 0)
         self.state.idle["C"] = {"s": 45, "ts": self.t[0] + 2}
         self.assertEqual(self.g.tier("C", self.t[0] + 3), 2)
@@ -465,17 +501,17 @@ class GuardianTests(unittest.TestCase):
         self.fake.down.add("A")
         g.cycle()
         self.assertEqual(self.fake.puts, [])
-        self.assertEqual(self.fake.fixed, "")
+        self.assertEqual(self.fake.now, "A")
 
-    def test_release_clears_the_pin(self):
-        self.g.cycle()
-        self.g.release()
-        self.assertEqual(self.fake.fixed, "")
+    def test_clean_exit_keeps_selector_and_never_releases_to_native_fallback(self):
+        self.g.run(once=True)
+        self.assertEqual(self.fake.now, "A")
+        self.assertEqual(self.fake.deletes, [])
 
     def test_inject_fail_marks_node_down(self):
         g = self.mod.Guardian(self.api, self.cfg, self.state, inject_fail=["A"])
         g.cycle()
-        self.assertNotEqual(self.fake.fixed, "A")
+        self.assertNotEqual(self.fake.now, "A")
 
     def test_idle_mode_when_no_antigravity_connections(self):
         self.g.cycle()
