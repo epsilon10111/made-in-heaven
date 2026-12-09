@@ -275,6 +275,40 @@ class GuardianTests(unittest.TestCase):
         g.cycle()
         self.assertIn(self.fake.now, self.fake.nodes)
 
+    def test_region_rejection_drops_only_shunned_inference_connections(self):
+        self.g.cycle()
+        self.g.tail.new_lines()
+        self.fake.conn("inf-A", "A")
+        self.fake.conns[-1]["metadata"]["host"] = "daily-cloudcode-pa.googleapis.com"
+        self.fake.conn("auth-A", "A")
+        self.fake.conns[-1]["metadata"]["host"] = "www.googleapis.com"
+        self.fake.conn("aicode-A", "A")
+        self.fake.conns[-1]["metadata"]["host"] = "aicode.googleapis.com"
+        self.fake.conn("play-A", "A")
+        self.fake.conns[-1]["metadata"]["host"] = "play.googleapis.com"
+        self.append_log("agent executor error: HTTP 400 User location is not supported")
+        self.assertTrue(self.g.check_log("A"))
+        self.assertIn("A", self.state.region)
+        self.assertEqual(self.fake.deleted_conns, ["inf-A"])   # only the stuck inference HTTP/2 connection is dropped
+        self.g.cycle(probe=False)
+        self.assertIn(self.fake.now, ("B", "C"))
+
+    def test_lingering_shunned_inference_connection_is_cleared_without_blaming_new_exit(self):
+        self.g.cycle()
+        self.g.tail.new_lines()
+        self.state.add_region("A", self.t[0])                  # A was already shunned earlier
+        self.fake.now = "B"
+        self.fake.conn("stuck-A", "A")
+        self.fake.conns[-1]["metadata"]["host"] = "daily-cloudcode-pa.googleapis.com"
+        self.fake.conn("ok-B", "B")
+        self.fake.conns[-1]["metadata"]["host"] = "daily-cloudcode-pa.googleapis.com"
+        self.append_log("agent executor error: HTTP 400 User location is not supported")
+        self.assertTrue(self.g.check_log("B"))
+        self.assertNotIn("B", self.state.region)               # innocent new exit B is NOT penalised
+        self.assertEqual(self.fake.deleted_conns, ["stuck-A"]) # lingering connection on shunned exit A is cleared
+        self.g.cycle(probe=False)
+        self.assertEqual(self.fake.now, "B")
+
     def test_ambiguous_region_rejection_penalises_nobody_and_keeps_routing(self):
         self.g.cycle()
         self.g.tail.new_lines()
@@ -294,23 +328,28 @@ class GuardianTests(unittest.TestCase):
 
     def test_status_file_is_published_for_the_top_bar_badge_and_leaks_nothing(self):
         self.g.cycle()
-        doc = json.load(open(os.path.join(self.dir, "status.json"), encoding="utf8"))
+        status_file = os.path.join(self.dir, "status.json")
+        with open(status_file, encoding="utf8") as f:
+            doc = json.load(f)
         self.assertEqual(doc["level"], "ok")
         self.assertEqual(doc["selected"], "A")
         self.assertEqual((doc["healthy"], doc["total"], doc["shunned"]), (3, 3, 0))
         self.assertIsInstance(doc["latency_ms"], int)
-        self.assertEqual(oct(os.stat(os.path.join(self.dir, "status.json")).st_mode & 0o777), "0o600")
+        self.assertEqual(oct(os.stat(status_file).st_mode & 0o777), "0o600")
         self.state.add_region("A", self.t[0])                 # the pinned exit gets refused by Google
         self.g.cycle(probe=False)
-        doc = json.load(open(os.path.join(self.dir, "status.json"), encoding="utf8"))
+        with open(status_file, encoding="utf8") as f:
+            doc = json.load(f)
         self.assertEqual(doc["selected"], self.fake.now)
         self.assertEqual(doc["shunned"], 1)
         self.assertEqual(doc["level"], "ok")                  # it already moved to a clean exit
         self.fake.down.update(self.fake.nodes)
         self.g.cycle()
-        doc = json.load(open(os.path.join(self.dir, "status.json"), encoding="utf8"))
+        with open(status_file, encoding="utf8") as f:
+            doc = json.load(f)
         self.assertEqual((doc["level"], doc["reason"]), ("bad", "local-network"))
-        raw = open(os.path.join(self.dir, "status.json"), encoding="utf8").read()
+        with open(status_file, encoding="utf8") as f:
+            raw = f.read()
         for secret in ("http", "password", "uuid", self.dir):
             self.assertNotIn(secret, raw.lower().replace("healthy", ""))
 
