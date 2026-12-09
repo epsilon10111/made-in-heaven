@@ -175,6 +175,41 @@
       "uninstall": "node modules/desktop-ux/agy-net-pill/install.js --restore  (then restart Antigravity)"
     },
     {
+      "id": "agy-chat-file-reveal",
+      "name": "agy-chat-file-reveal",
+      "category": "desktop-ux",
+      "sourceType": "bundled",
+      "recommended": false,
+      "recommendedWhen": "The user wants to right-click edited files, diff file headers, or file:// links in the Antigravity chat window to reveal them in the OS File Manager.",
+      "summary": "Adds a native right-click menu ('Reveal in File Manager', 'Copy Full Path', 'Copy Relative Path') to edited files and file:// links in the Antigravity chat window. Reuses Antigravity's built-in electronNative context-menu and revealInFilePicker APIs; zero new IPC, zero preload edits, zero polling. Backed-up app.asar patch with precision --uninstall.",
+      "summaryZh": "为 Antigravity 聊天窗口内的已编辑文件卡片、Diff 文件头与 file:// 链接增加原生右键菜单（在文件管理器中打开、复制绝对/相对路径）。直接复用官方内置的 electronNative.showContextMenu 与 revealInFilePicker 通道，零新增 IPC、零 preload 修改、零轮询；改写 app.asar 前先备份，支持精准 --uninstall 不影响共存模块。",
+      "sourcePath": "modules/desktop-ux/agy-chat-file-reveal",
+      "guide": "modules/desktop-ux/agy-chat-file-reveal/GUIDE.md",
+      "license": "MIT",
+      "platforms": ["linux"],
+      "experimentalPlatforms": ["macos", "windows"],
+      "prerequisites": [
+        "node>=18",
+        "Electron asar-integrity fuse disabled (the installer checks and refuses otherwise)"
+      ],
+      "invasiveness": "desktop-ui-patch-or-cdp",
+      "requiresExplicitConsent": true,
+      "warning": "Rewrites Antigravity Desktop's app.asar (original backed up with its sha256). Never kill the host Antigravity app from inside a session; ask the user to quit and reopen it manually. An app update replaces the archive; re-run --apply.",
+      "restartPolicy": "manual-app-restart",
+      "installTarget": "<Antigravity>/resources/app.asar (backup: ~/.local/state/agy-chat-file-reveal/app.asar.original)",
+      "installCommands": {
+        "plan": "node modules/desktop-ux/agy-chat-file-reveal/install.js",
+        "apply": "node modules/desktop-ux/agy-chat-file-reveal/install.js --apply"
+      },
+      "verifyChecks": [
+        "Run: node modules/desktop-ux/agy-chat-file-reveal/install.js --status (patched: true, files: true)",
+        "After the user manually restarts Antigravity: right-click an edited file or file:// link in chat and choose 'Reveal in File Manager' / '在文件管理器中打开'"
+      ],
+      "selfTest": "node --test modules/desktop-ux/agy-chat-file-reveal/tests/reveal.test.js",
+      "secretScan": "python3 tools/check-no-secrets.py",
+      "uninstall": "node modules/desktop-ux/agy-chat-file-reveal/install.js --uninstall  (preserves sibling patches; or --restore for full backup)"
+    },
+    {
       "id": "antigravity-context-viewer",
       "name": "antigravity-context-viewer",
       "category": "desktop-ux",
