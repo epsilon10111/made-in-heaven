@@ -8,25 +8,29 @@
 (function () {
   'use strict';
   try {
-    if (window.__agyNetPill && window.__agyNetPill.version === 1) { window.__agyNetPill.mount(); return true; }
+    if (window.__agyNetPill && window.__agyNetPill.version === 2) { window.__agyNetPill.mount(); return true; }
+    if (window.__agyNetPill && typeof window.__agyNetPill.dispose === 'function') {
+      try { window.__agyNetPill.dispose(); } catch (e) { /* ignore */ }
+    }
 
     var HOST_ID = 'agy-net-pill';
     var TITLEBAR = '[class*="@container/titlebar"]';
-    var STALE_MS = 20000;          // the guardian writes about every 8 s; older than this means it is not running
+    var STALE_MS = 65000;          // generous buffer over guardian probe cycle; main process also enforces mtime staleness
     var state = null;              // last whitelisted status object pushed by the main process
     var receivedAt = 0;
-    var host = null, shadow = null, root = null, dot = null, label = null, sub = null, tip = null;
-    var scheduled = 0, observer = null;
+    var host = null, shadow = null, root = null, dot = null, label = null, sub = null;
+    var scheduled = 0, observer = null, isFloating = false, lastTheme = '';
 
     var CSS = [
-      ':host{all:initial;display:inline-flex;align-items:center;-webkit-app-region:no-drag;margin:0 6px;flex-shrink:0}',
-      '.pill{display:inline-flex;align-items:center;gap:5px;max-width:190px;padding:2px 8px;border-radius:999px;',
+      ':host{all:initial;display:inline-flex;align-items:center;-webkit-app-region:no-drag;margin:0 6px;flex-shrink:0;contain:layout style}',
+      '.pill{box-sizing:border-box;display:inline-flex;align-items:center;gap:5px;max-width:190px;padding:2px 8px;border-radius:999px;',
       'font:500 11px/1.2 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;white-space:nowrap;cursor:default;',
       'color:var(--agy-fg,#c8c8d0);background:var(--agy-bg,rgba(255,255,255,.06));border:1px solid var(--agy-bd,rgba(255,255,255,.12));',
-      'overflow:hidden;text-overflow:ellipsis;position:relative;-webkit-app-region:no-drag}',
+      'overflow:hidden;position:relative;-webkit-app-region:no-drag}',
       '.pill:hover{color:var(--agy-fg-hover,#ececef);border-color:var(--agy-bd-hover,rgba(255,255,255,.22))}',
       '.dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;background:#8a8a94}',
-      '.lat{opacity:.7;font:500 10px/1 ui-monospace,SFMono-Regular,Consolas,monospace}',
+      '.name{overflow:hidden;text-overflow:ellipsis;min-width:0}',
+      '.lat{opacity:.7;font:500 10px/1 ui-monospace,SFMono-Regular,Consolas,monospace;font-variant-numeric:tabular-nums;min-width:5.5ch;text-align:right;flex-shrink:0}',
       '.pill.ok{color:#52c41a;background:rgba(82,196,26,.12);border-color:rgba(82,196,26,.28)}',
       '.pill.ok .dot{background:#52c41a}',
       '.pill.warn{color:#faad14;background:rgba(250,173,20,.12);border-color:rgba(250,173,20,.28)}',
@@ -90,11 +94,11 @@
       host.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); });
     }
 
-    function render() {
+    function render(checkTheme) {
       if (!root) return;
       var fresh = state && receivedAt && (Date.now() - receivedAt) < STALE_MS;
       var s = fresh ? state : null;
-      var cls = 'pill', text, subtext = '', title;
+      var cls = 'pill', text, subtext = '', subDisplay = 'none', subVis = '', title;
       if (!s) {
         cls += ' off';
         text = '代理守护未运行';
@@ -102,7 +106,16 @@
       } else {
         cls += ' ' + s.level;
         text = s.selected || (s.level === 'bad' ? '无出口' : '—');
-        if (s.latency != null) subtext = Math.round(s.latency) + ' ms';
+        if (s.selected) {
+          subDisplay = '';
+          if (s.latency != null) {
+            subtext = Math.round(s.latency) + ' ms';
+          } else {
+            // keep latency slot width reserved while selected so titlebar flex layout never jitters
+            subtext = '—';
+            subVis = 'hidden';
+          }
+        }
         var parts = [];
         if (s.selected) parts.push('当前出口：' + s.selected + (s.verified ? '（已验证可生成）' : ''));
         if (s.healthy != null && s.total != null) parts.push('健康节点 ' + s.healthy + '/' + s.total);
@@ -110,25 +123,55 @@
         if (s.reason && REASONS[s.reason]) parts.push(REASONS[s.reason]);
         title = parts.join('\n');
       }
-      root.className = cls;
+      if (root.className !== cls) root.className = cls;
       if (label.textContent !== text) label.textContent = text;
       if (sub.textContent !== subtext) sub.textContent = subtext;
-      sub.style.display = subtext ? '' : 'none';
+      if (sub.style.display !== subDisplay) sub.style.display = subDisplay;
+      if (sub.style.visibility !== subVis) sub.style.visibility = subVis;
       if (root.title !== title) root.title = title;
-      host.setAttribute('data-theme', hostTheme());
+      if (checkTheme || !lastTheme) {
+        var nextTheme = hostTheme();
+        if (nextTheme !== lastTheme) {
+          lastTheme = nextTheme;
+          host.setAttribute('data-theme', nextTheme);
+        }
+      }
+    }
+
+    function hasOpenIdeAnchor(container) {
+      try {
+        if (!container || typeof container.querySelectorAll !== 'function') return false;
+        var btns = container.querySelectorAll('button, a, [role="button"]');
+        for (var i = 0; i < btns.length; i++) {
+          var txt = (btns[i].textContent || '').trim();
+          if (txt === 'Open IDE' || txt === '打开 IDE' || txt.indexOf('Open IDE') >= 0 || txt.indexOf('打开 IDE') >= 0) return true;
+        }
+      } catch (e) { /* ignore */ }
+      return false;
     }
 
     function findTarget() {
       var bars = document.querySelectorAll(TITLEBAR);
+      var bestBar = null, bestTop = Infinity, bestRight = -Infinity;
       for (var i = 0; i < bars.length; i++) {
         var bar = bars[i];
         if (!bar || !bar.getBoundingClientRect) continue;
         var rect = bar.getBoundingClientRect();
         if (rect.width < 200 || rect.height < 12) continue;
-        var right = bar.querySelector(':scope > div.shrink-0:last-child') || bar.lastElementChild;
-        if (right && right !== host) return { bar: bar, right: right };
+        var top = isFinite(rect.top) ? rect.top : 0;
+        var rightEdge = isFinite(rect.right) ? rect.right : rect.width;
+        // match Antigravity multi-pane top-rightmost titlebar selection
+        if (!bestBar || top < bestTop - 4 || (Math.abs(top - bestTop) <= 4 && rightEdge > bestRight)) {
+          bestBar = bar; bestTop = top; bestRight = rightEdge;
+        }
       }
-      return null;
+      if (!bestBar) return null;
+      var right = bestBar.querySelector(':scope > div.shrink-0:last-child') ||
+        bestBar.querySelector(':scope > div.shrink-0') || bestBar.lastElementChild;
+      if (right && right === bestBar.firstElementChild && bestBar.lastElementChild && bestBar.lastElementChild !== right) {
+        right = bestBar.lastElementChild;
+      }
+      return right && right !== host ? { bar: bestBar, right: right } : null;
     }
 
     function mount() {
@@ -137,24 +180,38 @@
         var t = findTarget();
         if (t) {
           var meter = document.getElementById('ag-context-meter');
-          var parent = (meter && meter.parentElement) || t.right;
-          var ref = meter && meter.parentElement === parent ? meter : parent.firstElementChild;
-          if (host.parentElement !== parent || (ref && host.nextElementSibling !== ref && host !== ref)) {
+          var meterInBar = !!(meter && meter.parentElement &&
+            meter.parentElement !== document.body && meter.parentElement !== document.documentElement &&
+            typeof t.bar.contains === 'function' && t.bar.contains(meter));
+          var parent = meterInBar ? meter.parentElement : t.right;
+          // Once already docked in the right parent container, never reorder siblings — avoids DOM ping-pong with context-viewer
+          if (host.parentElement !== parent) {
+            var ref = null;
+            if (meterInBar) {
+              // When context-viewer has an Open IDE anchor it stays before that button, so placing pill before meter is stable.
+              // Without an Open IDE anchor, context-viewer claims firstElementChild, so placing pill right after meter is stable.
+              ref = hasOpenIdeAnchor(parent) ? meter : meter.nextElementSibling;
+            } else {
+              ref = parent.firstElementChild;
+            }
             if (ref && ref !== host) parent.insertBefore(host, ref); else parent.appendChild(host);
           }
-          host.style.cssText = '';
+          if (host.style.cssText) host.style.cssText = '';
+          isFloating = false;
         } else if (!host.isConnected) {
-          // no title bar on this page (e.g. a full-screen view): float at the top right, clear of the window buttons
+          // no title bar on this page (e.g. before React mounts or a full-screen view): float at top right, clear of window buttons
           var off = 8, top = 6;
           try {
             var r = navigator.windowControlsOverlay && navigator.windowControlsOverlay.getTitlebarAreaRect &&
               navigator.windowControlsOverlay.getTitlebarAreaRect();
             if (r && r.width) off = Math.max(8, window.innerWidth - (r.x + r.width) + 8);
           } catch (e) { /* optional API */ }
-          host.style.cssText = 'position:fixed;top:' + top + 'px;right:' + (off + 120) + 'px;z-index:2147483000';
+          var css = 'position:fixed;top:' + top + 'px;right:' + (off + 120) + 'px;z-index:2147483000';
+          if (host.style.cssText !== css) host.style.cssText = css;
           document.body.appendChild(host);
+          isFloating = true;
         }
-        render();
+        render(true);
       } catch (e) { /* the host must never be affected */ }
     }
 
@@ -167,23 +224,32 @@
       mount();
       try {
         observer = new MutationObserver(function (muts) {
-          for (var i = 0; i < muts.length; i++) {
-            var m = muts[i];
-            if (m.target === host || (host && host.contains && host.contains(m.target))) continue;
-            if (!host || !host.isConnected) { schedule(); return; }
-            var t = m.target;
-            if (t && t.matches && (t.matches(TITLEBAR) || (t.closest && t.closest(TITLEBAR)))) { schedule(); return; }
+          // Only re-run mount when detached or waiting to dock from floating fallback;
+          // never thrash the titlebar on unrelated sibling updates (e.g. context-viewer badge ticks).
+          if (!host || !host.isConnected || isFloating) {
+            for (var i = 0; i < muts.length; i++) {
+              var m = muts[i];
+              if (m.target === host || (host && host.contains && host.contains(m.target))) continue;
+              schedule();
+              return;
+            }
           }
         });
         observer.observe(document.body, { childList: true, subtree: true });
       } catch (e) { /* optional */ }
-      setInterval(function () { render(); if (host && !host.isConnected) mount(); }, 4000);
+      setInterval(function () {
+        if (!host || !host.isConnected || isFloating) {
+          mount();
+        } else if (state && receivedAt && (Date.now() - receivedAt) >= STALE_MS) {
+          render(false);
+        }
+      }, 4000);
     }
 
     window.__agyNetPill = {
-      version: 1,
+      version: 2,
       mount: mount,
-      update: function (x) { try { state = whitelist(x); receivedAt = Date.now(); render(); } catch (e) { /* ignore */ } },
+      update: function (x) { try { state = whitelist(x); receivedAt = Date.now(); render(false); } catch (e) { /* ignore */ } },
       dispose: function () {
         try { if (observer) observer.disconnect(); if (host && host.remove) host.remove(); } catch (e) { /* ignore */ }
         delete window.__agyNetPill;

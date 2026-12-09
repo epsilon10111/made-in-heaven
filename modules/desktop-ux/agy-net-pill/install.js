@@ -172,7 +172,6 @@ function cmdPlan(asarPath) {
 function cmdApply(asarPath, opts) {
   const r = plan(asarPath);
   if (!r.ok) { console.error('refusing: ' + (r.msg || r.patch.reason)); return 2; }
-  if (r.patched) { console.log('already patched; nothing to do'); return 0; }
   const exe = opts.exe || exePathFor(asarPath);
   const fuse = integrityFuse(exe);
   if (fuse.known && fuse.asarIntegrity) { console.error('refusing: the app validates app.asar integrity (fuse enabled)'); return 2; }
@@ -181,11 +180,17 @@ function cmdApply(asarPath, opts) {
   if (!syntaxOk(mainSrc.toString('utf8')) || !syntaxOk(rendSrc.toString('utf8')) || !syntaxOk(r.patch.src)) {
     console.error('refusing: a file to be written does not parse'); return 2;
   }
+  const curMain = readFileFrom(r.a, MAIN_FILE), curRend = readFileFrom(r.a, RENDERER_FILE);
+  if (r.patched && curMain && curRend && Buffer.compare(curMain, mainSrc) === 0 && Buffer.compare(curRend, rendSrc) === 0) {
+    console.log('already patched; nothing to do'); return 0;
+  }
   const dir = stateDir(); fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const bak = path.join(dir, 'app.asar.original');
-  const origSha = sha(r.buf);
+  const manifestPath = path.join(dir, 'manifest.json');
+  let prevRec = null; try { prevRec = JSON.parse(fs.readFileSync(manifestPath, 'utf8')); } catch (e) { /* none */ }
+  const origSha = (r.patched && prevRec && prevRec.originalSha256) ? prevRec.originalSha256 : sha(r.buf);
   if (!fs.existsSync(bak)) { fs.copyFileSync(asarPath, bak); fs.chmodSync(bak, 0o600); }
-  if (sha(fs.readFileSync(bak)) !== origSha && !fs.existsSync(path.join(dir, 'manifest.json'))) {
+  if (sha(fs.readFileSync(bak)) !== origSha && !prevRec) {
     console.error('refusing: a backup exists that does not match this archive; remove ' + bak + ' first'); return 2;
   }
   const changes = { [MAIN_FILE]: mainSrc, [RENDERER_FILE]: rendSrc, [UTILS]: Buffer.from(r.patch.src, 'utf8') };
@@ -202,10 +207,10 @@ function cmdApply(asarPath, opts) {
   const tmp = asarPath + '.agy-net-pill.tmp';
   fs.writeFileSync(tmp, out); fs.chmodSync(tmp, fs.statSync(asarPath).mode & 0o777);
   fs.renameSync(tmp, asarPath);
-  fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({
+  fs.writeFileSync(manifestPath, JSON.stringify({
     asar: asarPath, originalSha256: origSha, patchedSha256: sha(out), at: new Date().toISOString(), backup: bak,
   }, null, 2), { mode: 0o600 });
-  console.log('patched. original sha256 ' + origSha);
+  console.log((r.patched ? 'updated patch.' : 'patched.') + ' original sha256 ' + origSha);
   console.log('backup   : ' + bak);
   console.log('Quit ALL Antigravity windows (including the tray icon) and reopen it for the capsule to appear.');
   return 0;

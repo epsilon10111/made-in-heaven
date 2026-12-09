@@ -12,6 +12,7 @@ const os = require('os');
 const path = require('path');
 
 const POLL_MS = 3000;
+const STALE_MS = 60000;
 const MAX_BYTES = 8192;
 const WHITELIST = ['selected', 'level', 'reason', 'latency_ms', 'healthy', 'total', 'shunned', 'verified', 'ts'];
 
@@ -29,10 +30,12 @@ function pick(doc) {
   return out;
 }
 
-async function readStatus(file) {
+async function readStatus(file, staleMs) {
   try {
     const st = await fs.promises.stat(file);
     if (!st.isFile() || st.size > MAX_BYTES) return null;
+    const maxAge = typeof staleMs === 'number' && staleMs > 0 ? staleMs : STALE_MS;
+    if (Date.now() - st.mtimeMs > maxAge) return null;
     return pick(JSON.parse(await fs.promises.readFile(file, 'utf8')));
   } catch (e) {
     return null;
@@ -62,7 +65,7 @@ function install(win, options) {
     const opts = options || {};
     const file = opts.file || statusPath();
     const rendererSource = opts.rendererSource || fs.readFileSync(path.join(__dirname, 'agy-net-pill-renderer.js'), 'utf8');
-    const state = { timer: null, wc: null, closed: false, lastJson: '' };
+    const state = { timer: null, wc: null, injectedWc: null, closed: false, lastJson: '' };
 
     const run = (wc, code) => {
       try {
@@ -71,10 +74,12 @@ function install(win, options) {
       } catch (e) { /* ignore */ }
     };
 
-    const ensureRenderer = () => {
+    const ensureRenderer = (force) => {
       const wc = hubContents(win);
       if (!wc || !isLocalHub(wc)) return null;
+      if (!force && state.injectedWc === wc) return wc;
       state.wc = wc;
+      state.injectedWc = wc;
       run(wc, rendererSource);                       // idempotent in the page: a second run only re-attaches
       return wc;
     };
@@ -84,8 +89,10 @@ function install(win, options) {
         if (state.closed) return;
         const wc = state.wc && !(state.wc.isDestroyed && state.wc.isDestroyed()) ? state.wc : hubContents(win);
         if (!wc || !isLocalHub(wc)) return;
-        const doc = await readStatus(file);
+        if (state.injectedWc !== wc) ensureRenderer(true);
+        const doc = await readStatus(file, opts.staleMs);
         const json = JSON.stringify(doc);              // an object (or null) - never a string built from file text
+        if (json === state.lastJson) return;
         run(wc, 'window.__agyNetPill&&window.__agyNetPill.update(' + json + ')');
         state.lastJson = json;
       } catch (e) { /* ignore */ }
@@ -94,7 +101,7 @@ function install(win, options) {
     const start = () => {
       try {
         if (state.timer || state.closed) return;
-        ensureRenderer();
+        ensureRenderer(true);
         state.timer = setInterval(tick, opts.pollMs || POLL_MS);
         if (state.timer && state.timer.unref) state.timer.unref();
         void tick();
@@ -103,13 +110,26 @@ function install(win, options) {
 
     const wc0 = hubContents(win);
     if (wc0 && wc0.on) {
-      const reinject = () => { try { ensureRenderer(); void tick(); } catch (e) { /* ignore */ } };
+      const reinject = () => {
+        try {
+          state.injectedWc = null;
+          state.lastJson = '';
+          ensureRenderer(true);
+          void tick();
+        } catch (e) { /* ignore */ }
+      };
       wc0.on('dom-ready', reinject);
       wc0.on('did-finish-load', reinject);
-      wc0.on('did-navigate-in-page', reinject);
+      wc0.on('did-navigate', reinject);
+      wc0.on('did-navigate-in-page', () => {
+        try {
+          const wc = hubContents(win);
+          if (wc && isLocalHub(wc)) ensureRenderer(false);
+        } catch (e) { /* ignore */ }
+      });
     }
     if (win && win.on) {
-      win.on('focus', () => { try { ensureRenderer(); } catch (e) { /* ignore */ } });
+      win.on('focus', () => { try { ensureRenderer(false); } catch (e) { /* ignore */ } });
       win.on('closed', () => {
         state.closed = true;
         if (state.timer) { clearInterval(state.timer); state.timer = null; }

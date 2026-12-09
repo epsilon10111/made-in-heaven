@@ -130,6 +130,25 @@ test('apply twice is a no-op, restore returns the exact original bytes, restore 
   } finally { s.done(); }
 });
 
+test('apply updates changed pill scripts in place while preserving the original backup for restore', () => {
+  const s = sandbox();
+  try {
+    const original = fs.readFileSync(s.asar);
+    assert.equal(quiet(() => inst.cmdApply(s.asar, { exe: path.join(s.dir, 'x') })), 0);
+    // simulate an older pill version already inside app.asar
+    const patchedA = inst.readAsar(fs.readFileSync(s.asar));
+    const olderOut = inst.rebuild(patchedA, { [inst.RENDERER_FILE]: Buffer.from('/* old v1 */\n', 'utf8') });
+    fs.writeFileSync(s.asar, olderOut);
+    assert.equal(quiet(() => inst.cmdApply(s.asar, { exe: path.join(s.dir, 'x') })), 0);
+    const upgraded = inst.readAsar(fs.readFileSync(s.asar));
+    assert.deepEqual(inst.readFileFrom(upgraded, inst.RENDERER_FILE), fs.readFileSync(path.join(root, 'src', 'pill-renderer.js')));
+    const m = JSON.parse(fs.readFileSync(path.join(process.env.AGY_NET_PILL_HOME, 'manifest.json'), 'utf8'));
+    assert.equal(m.originalSha256, sha(original));
+    assert.equal(quiet(() => inst.cmdRestore(s.asar)), 0);
+    assert.equal(sha(fs.readFileSync(s.asar)), sha(original));
+  } finally { s.done(); }
+});
+
 test('restore leaves an archive alone that an app update replaced', () => {
   const s = sandbox();
   try {
@@ -171,18 +190,22 @@ test('pick keeps only whitelisted fields and drops everything else', () => {
   assert.deepEqual(Object.keys(out).sort(), ['latency_ms', 'level', 'selected', 'total']);
 });
 
-test('readStatus tolerates a missing, huge or corrupt file and never throws', async () => {
+test('readStatus tolerates a missing, huge, stale or corrupt file and never throws', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-pill-st-'));
   try {
     assert.equal(await pill.readStatus(path.join(dir, 'none.json')), null);
     fs.writeFileSync(path.join(dir, 'bad.json'), '{not json'); assert.equal(await pill.readStatus(path.join(dir, 'bad.json')), null);
     fs.writeFileSync(path.join(dir, 'big.json'), JSON.stringify({ selected: 'x'.repeat(20000) })); assert.equal(await pill.readStatus(path.join(dir, 'big.json')), null);
-    fs.writeFileSync(path.join(dir, 'ok.json'), JSON.stringify({ selected: 'N', level: 'ok', evil: 1 }));
-    assert.deepEqual(await pill.readStatus(path.join(dir, 'ok.json')), { selected: 'N', level: 'ok' });
+    const okPath = path.join(dir, 'ok.json');
+    fs.writeFileSync(okPath, JSON.stringify({ selected: 'N', level: 'ok', evil: 1 }));
+    assert.deepEqual(await pill.readStatus(okPath), { selected: 'N', level: 'ok' });
+    const oldTime = new Date(Date.now() - 120000);
+    fs.utimesSync(okPath, oldTime, oldTime);
+    assert.equal(await pill.readStatus(okPath, 60000), null);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('install never throws, pushes a whitelisted object to a local hub page, and ignores other pages', async () => {
+test('install never throws, deduplicates unchanged polls, pushes whitelisted objects, and ignores other pages', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-pill-inst-'));
   try {
     const file = path.join(dir, 'status.json');
@@ -191,11 +214,15 @@ test('install never throws, pushes a whitelisted object to a local hub page, and
     const mk = (url) => ({ getURL: () => url, isDestroyed: () => false, on() {}, executeJavaScript: (c) => { calls.push(c); return Promise.resolve(true); } });
     const winGood = { on() {}, webContents: mk('https://127.0.0.1:41583/app') };
     const h = pill.install(winGood, { file, rendererSource: '/*renderer*/', pollMs: 20 });
-    await new Promise((r) => setTimeout(r, 120)); h.stop();
-    const updates = calls.filter((c) => c.includes('__agyNetPill.update'));
+    await new Promise((r) => setTimeout(r, 120));
+    const updatesBefore = calls.filter((c) => c.includes('__agyNetPill.update'));
     assert.ok(calls.includes('/*renderer*/'));
-    assert.ok(updates.length >= 1);
-    assert.ok(updates[0].includes('"selected":"N"') && !updates[0].includes('leak'));
+    assert.equal(updatesBefore.length, 1);                                        // unchanged status.json is not re-pushed every tick
+    assert.ok(updatesBefore[0].includes('"selected":"N"') && !updatesBefore[0].includes('leak'));
+    fs.writeFileSync(file, JSON.stringify({ selected: 'N', level: 'ok', latency_ms: 95 }));
+    await new Promise((r) => setTimeout(r, 60)); h.stop();
+    const updatesAfter = calls.filter((c) => c.includes('__agyNetPill.update'));
+    assert.equal(updatesAfter.length, 2);                                         // changed status.json triggers exactly one new push
     const otherCalls = [];
     const other = { getURL: () => 'https://example.com/', isDestroyed: () => false, on() {}, executeJavaScript: (c) => { otherCalls.push(c); return Promise.resolve(true); } };
     const winOther = { on() {}, webContents: other };
@@ -211,38 +238,64 @@ test('install never throws, pushes a whitelisted object to a local hub page, and
 // ---------------------------------------------------------------- renderer part (tiny DOM stand-in, no jsdom)
 function fakeDom() {
   const mk = (tag) => {
-    const el = { tagName: tag, children: [], attrs: {}, style: {}, className: '', textContent: '', title: '', listeners: {}, parentElement: null, isConnected: false,
-      appendChild(c) { c.parentElement = el; c.isConnected = true; el.children.push(c); return c; },
-      insertBefore(c, ref) { c.parentElement = el; c.isConnected = true; const i = el.children.indexOf(ref); el.children.splice(i < 0 ? el.children.length : i, 0, c); return c; },
-      remove() { if (el.parentElement) el.parentElement.children = el.parentElement.children.filter((x) => x !== el); el.isConnected = false; },
-      setAttribute(k, v) { el.attrs[k] = v; }, attachShadow() { const sr = mk('#shadow'); el._shadow = sr; return sr; },
-      addEventListener(t, f) { el.listeners[t] = f; }, contains(n) { return n === el; }, matches() { return false; },
+    const el = { tagName: tag, children: [], attrs: {}, style: { cssText: '' }, className: '', textContent: '', title: '', listeners: {}, parentElement: null, isConnected: false,
+      _insertCount: 0, _setAttrCount: 0,
+      appendChild(c) {
+        if (c.parentElement) c.parentElement.children = c.parentElement.children.filter((x) => x !== c);
+        c.parentElement = el; c.isConnected = true; el.children.push(c); el._insertCount++; return c;
+      },
+      insertBefore(c, ref) {
+        if (c.parentElement) c.parentElement.children = c.parentElement.children.filter((x) => x !== c);
+        c.parentElement = el; c.isConnected = true; const i = el.children.indexOf(ref);
+        el.children.splice(i < 0 ? el.children.length : i, 0, c); el._insertCount++; return c;
+      },
+      remove() { if (el.parentElement) el.parentElement.children = el.parentElement.children.filter((x) => x !== el); el.parentElement = null; el.isConnected = false; },
+      setAttribute(k, v) { el.attrs[k] = v; el._setAttrCount++; },
+      getAttribute(k) { return Object.prototype.hasOwnProperty.call(el.attrs, k) ? el.attrs[k] : null; },
+      attachShadow() { const sr = mk('#shadow'); el._shadow = sr; return sr; },
+      addEventListener(t, f) { el.listeners[t] = f; },
+      contains(n) { return n === el || el.children.some((c) => c.contains(n)); },
+      matches() { return false; },
       get firstElementChild() { return el.children[0] || null; }, get lastElementChild() { return el.children[el.children.length - 1] || null; },
       get nextElementSibling() { const p = el.parentElement; if (!p) return null; const i = p.children.indexOf(el); return p.children[i + 1] || null; },
-      getBoundingClientRect() { return { width: 900, height: 40 }; },
+      getBoundingClientRect() { return { width: 900, height: 40, top: 0, right: 900 }; },
       querySelector() { return el._right || null; },
+      querySelectorAll() {
+        const out = [];
+        (function walk(node) { for (const c of node.children) { out.push(c); walk(c); } })(el);
+        return out;
+      },
     };
     return el;
   };
   const body = mk('body'); body.isConnected = true;
   const bar = mk('div'); const right = mk('div'); bar._right = right; bar.appendChild(mk('div')); bar.appendChild(right); body.appendChild(bar);
-  const doc = { body, documentElement: mk('html'), createElement: mk, getElementById: () => null, querySelectorAll: () => [bar], addEventListener() {} };
+  const doc = { body, documentElement: mk('html'), createElement: mk, getElementById: (id) => {
+    const all = [body, ...body.querySelectorAll()];
+    return all.find((n) => n.id === id) || null;
+  }, querySelectorAll: () => (bar.isConnected ? [bar] : []), addEventListener() {} };
   return { doc, bar, right, body, mk };
 }
 
 function runRenderer(dom) {
   const timers = [];
+  let moCallback = null;
   const win = { document: dom.doc, navigator: {}, innerWidth: 1200 };
   const ctx = vm.createContext({ window: win, document: dom.doc, navigator: win.navigator, getComputedStyle: () => ({ getPropertyValue: () => '#181818', backgroundColor: 'rgb(24,24,24)' }),
-    MutationObserver: class { observe() {} disconnect() {} }, setTimeout: (f) => { timers.push(f); return 1; }, setInterval: () => 2, Date, Math, isFinite });
+    MutationObserver: class { constructor(cb) { moCallback = cb; } observe() {} disconnect() {} },
+    setTimeout: (f) => { timers.push(f); return timers.length; }, setInterval: () => 2, Date, Math, isFinite });
   const src = fs.readFileSync(path.join(root, 'src', 'pill-renderer.js'), 'utf8');
-  return { win, ctx, result: vm.runInContext(src, ctx), src, run: () => vm.runInContext(src, ctx) };
+  return {
+    win, ctx, result: vm.runInContext(src, ctx), src, timers,
+    run: () => vm.runInContext(src, ctx),
+    triggerMutation: (muts) => { if (moCallback) moCallback(muts); while (timers.length) timers.shift()(); },
+  };
 }
 
 test('renderer mounts one capsule in the title bar right group, is idempotent, and survives garbage updates', () => {
   const dom = fakeDom(); const r = runRenderer(dom);
   assert.equal(r.result, true);
-  assert.ok(r.win.__agyNetPill && r.win.__agyNetPill.version === 1);
+  assert.ok(r.win.__agyNetPill && r.win.__agyNetPill.version === 2);
   const hostsIn = () => dom.right.children.filter((c) => c.id === 'agy-net-pill').length;
   assert.equal(hostsIn(), 1);
   assert.equal(r.run(), true);                                                     // second evaluation: re-attach only
@@ -266,4 +319,57 @@ test('renderer shows only text content (no innerHTML) and the stale/no-guardian 
   r.win.__agyNetPill.update({ selected: null, level: 'bad', reason: 'no-eligible-exit', total: 41, healthy: 0 });
   assert.match(root.className, /bad/);
   assert.match(root.title, /没有可用出口/);
+});
+
+test('renderer never fights ag-context-meter or mutates light DOM on steady refreshes', () => {
+  // Case A: context-viewer in titlebar WITHOUT Open IDE anchor -> pill docks right AFTER meter (zero ping-pong)
+  const domA = fakeDom();
+  const meterA = domA.mk('div'); meterA.id = 'ag-context-meter';
+  const otherBtn = domA.mk('button'); otherBtn.textContent = 'Settings';
+  domA.right.appendChild(meterA); domA.right.appendChild(otherBtn);
+  const rA = runRenderer(domA);
+  assert.deepEqual(domA.right.children.map((c) => c.id || c.textContent), ['ag-context-meter', 'agy-net-pill', 'Settings']);
+  const insertsAfterMount = domA.right._insertCount;
+  const hostA = domA.right.children[1];
+  const attrsAfterMount = hostA._setAttrCount;
+  rA.win.__agyNetPill.mount();
+  rA.triggerMutation([{ target: domA.right }]);
+  rA.win.__agyNetPill.update({ selected: 'HK', level: 'ok', latency_ms: 88, healthy: 10, total: 10 });
+  rA.win.__agyNetPill.update({ selected: 'HK', level: 'ok', latency_ms: 132, healthy: 10, total: 10 });
+  rA.win.__agyNetPill.update({ selected: 'HK', level: 'ok', latency_ms: null, healthy: 10, total: 10 });
+  assert.equal(domA.right._insertCount, insertsAfterMount);                        // zero re-insertions during refreshes
+  assert.equal(hostA._setAttrCount, attrsAfterMount);                              // zero redundant data-theme writes
+  const subA = hostA._shadow.children.find((c) => c.className && c.className.indexOf('pill') >= 0).children.find((c) => c.className === 'lat');
+  assert.equal(subA.style.display, '');                                            // latency slot width stays reserved
+  assert.equal(subA.style.visibility, 'hidden');
+
+  // Case B: context-viewer in titlebar WITH Open IDE button -> pill docks BEFORE meter and stays put
+  const domB = fakeDom();
+  const meterB = domB.mk('div'); meterB.id = 'ag-context-meter';
+  const openIde = domB.mk('button'); openIde.textContent = 'Open IDE';
+  domB.right.appendChild(meterB); domB.right.appendChild(openIde);
+  const rB = runRenderer(domB);
+  assert.deepEqual(domB.right.children.map((c) => c.id || c.textContent), ['agy-net-pill', 'ag-context-meter', 'Open IDE']);
+  const insertsB = domB.right._insertCount;
+  rB.win.__agyNetPill.mount();
+  assert.equal(domB.right._insertCount, insertsB);
+
+  // Case C: context-viewer mounted on document.body (or aux sidebar) -> pill ignores it and stays in titlebar
+  const domC = fakeDom();
+  const meterC = domC.mk('div'); meterC.id = 'ag-context-meter';
+  domC.body.appendChild(meterC);
+  runRenderer(domC);
+  assert.equal(domC.right.children.filter((c) => c.id === 'agy-net-pill').length, 1);
+  assert.equal(domC.body.children.filter((c) => c.id === 'agy-net-pill').length, 0);
+});
+
+test('renderer migrates from floating fallback into titlebar once React mounts it', () => {
+  const dom = fakeDom();
+  dom.bar.remove();                                                                // titlebar not rendered yet at dom-ready
+  const r = runRenderer(dom);
+  assert.equal(dom.body.children.filter((c) => c.id === 'agy-net-pill').length, 1);
+  dom.body.appendChild(dom.bar);                                                   // React mounts titlebar later
+  r.triggerMutation([{ target: dom.body }]);
+  assert.equal(dom.right.children.filter((c) => c.id === 'agy-net-pill').length, 1);
+  assert.equal(dom.body.children.filter((c) => c.id === 'agy-net-pill').length, 0);
 });
